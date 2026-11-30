@@ -65,12 +65,16 @@ class TransitousApi(
             addQueryParameter("numResults", "1")
         }
 
-    /** All (grouped) stops inside a bounding box. */
-    suspend fun mapStops(min: LatLon, max: LatLon, language: String = defaultLanguage()): List<PlaceDto> =
+    /**
+     * All stops inside a bounding box. [grouped]: one stop for each group of stops that the API
+     * considers the same place (under the name and position of one of them, often a copy from
+     * another feed); otherwise every stop and platform of every feed, with its parent station.
+     */
+    suspend fun mapStops(min: LatLon, max: LatLon, language: String = defaultLanguage(), grouped: Boolean = true): List<PlaceDto> =
         get("api/v6/map/stops") {
             addQueryParameter("min", min.toParam())
             addQueryParameter("max", max.toParam())
-            addQueryParameter("grouped", "true")
+            addQueryParameter("grouped", grouped.toString())
             addQueryParameter("language", language)
         }
 

@@ -2,6 +2,7 @@ package io.github.dnicotra.ovinfode.data
 
 import io.github.dnicotra.ovinfode.country.Countries
 import io.github.dnicotra.ovinfode.country.Country
+import io.github.dnicotra.ovinfode.country.StopSource
 import io.github.dnicotra.ovinfode.country.country
 import io.github.dnicotra.ovinfode.data.api.ApiException
 import io.github.dnicotra.ovinfode.data.api.TransitousApi
@@ -19,6 +20,9 @@ import io.github.dnicotra.ovinfode.util.placeKey
 import io.github.dnicotra.ovinfode.util.qualifyName
 import io.github.dnicotra.ovinfode.util.SIMILAR_STOP_METERS
 import io.github.dnicotra.ovinfode.util.similarStopsNearby
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerializationException
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -45,32 +49,72 @@ class TransitRepository(
      * so the user's language is fine everywhere. Stops of one name a few steps apart
      * (platforms of De Lijn, the same station in two feeds) share their departures: kept once.
      */
-    suspend fun searchStops(query: String, near: LatLon?): List<Stop> =
-        api.geocode(query, near, language = userLanguage())
+    suspend fun searchStops(query: String, near: LatLon?): List<Stop> {
+        val found = api.geocode(query, near, language = userLanguage())
             .filter { it.type == "STOP" }
             .map { it.toStop() }
+            .distinctBy { it.id }
+        return nationalVersions(found)
             .distinctBy { it.id }
             .fold(mutableListOf()) { kept, stop ->
                 if (kept.none { it.name == stop.name && distanceMeters(it.location, stop.location) < SAME_STOP_METERS }) kept += stop
                 kept
             }
+    }
+
+    /** National versions of stops found in other feeds, by stop id; a stop maps to itself when there is none. */
+    private val nationalVersions = ConcurrentHashMap<String, Stop>()
 
     /**
-     * Stops around [center], closest first. Starts with a small radius and widens it in
-     * rural areas until a few stops are found.
+     * [stops] with those of other feeds replaced by the national stop they stand for (see
+     * [nationalVersionOf]): the geocoder, like the map, often answers with a copy, e.g. with
+     * DELFI's "Amsterdam-Centraal" or with FlixBus's stop for Maastricht's bus station. The
+     * copies of one station lie close together, so one request covers each area; areas that
+     * cannot be checked keep their stops as found.
+     */
+    private suspend fun nationalVersions(stops: List<Stop>): List<Stop> {
+        val unknown = stops.take(MAX_RESOLVED_RESULTS)
+            .filter { Countries.source(it) != StopSource.NATIONAL && !nationalVersions.containsKey(it.id) }
+        val areas = mutableListOf<MutableList<Stop>>()
+        unknown.forEach { stop ->
+            areas.firstOrNull { distanceMeters(it.first().location, stop.location) <= RESOLVE_AREA_METERS }?.add(stop)
+                ?: areas.add(mutableListOf(stop))
+        }
+        coroutineScope {
+            areas.take(MAX_RESOLVED_AREAS).map { area ->
+                async {
+                    val (min, max) = boundingBox(area.first().location, RESOLVE_AREA_METERS + RESOLVE_METERS)
+                    val local = safeCall { localStops(api.mapStops(min, max, language = languageAt(area.first().location), grouped = false)) }
+                        .getOrNull() ?: return@async
+                    if (nationalVersions.size > MAX_BOARD_LOCATIONS) nationalVersions.clear()
+                    area.forEach { stop -> nationalVersions[stop.id] = nationalVersionOf(stop, local)?.copy(area = stop.area) ?: stop }
+                }
+            }.awaitAll()
+        }
+        return stops.map { nationalVersions[it.id] ?: it }
+    }
+
+    /**
+     * Stops around [center], closest first, as the national timetable knows them (see
+     * [localStops]). Starts with a small radius and widens it in rural areas until a few stops
+     * are found.
      */
     suspend fun nearbyStops(center: LatLon, limit: Int = 15): List<NearbyStop> {
         var radius = 500
         var result: List<NearbyStop> = emptyList()
         while (radius <= 4000) {
             val (min, max) = boundingBox(center, radius)
-            result = api.mapStops(min, max, language = languageAt(center))
-                .filter { it.stopId != null }
-                .map { place -> NearbyStop(place.toStop(), distanceMeters(center, LatLon(place.lat, place.lon)).toInt()) }
-                .filter { it.distanceMeters <= radius }
-                // Platforms of one station often come back separately: keep the closest.
-                .groupBy { it.stop.name }
-                .map { (_, sameName) -> sameName.minBy { it.distanceMeters } }
+            result = localStops(api.mapStops(min, max, language = languageAt(center), grouped = false))
+                .map { local -> local to local.distanceTo(center).toInt() }
+                .filter { (_, distance) -> distance <= radius }
+                // Stops of one name (both sides of a street; GVB's eight areas at Amsterdam Centraal, whose boards are
+                // one): keep one, the national one with the most platforms. A train station and the tram stop named
+                // like it (Rotterdam Centraal and RET's "Rotterdam, Rotterdam Centraal") have boards of their own.
+                .groupBy { (local, _) -> local.stop.name to local.hasTrains }
+                .map { (_, sameName) ->
+                    val kept = sameName.minWith(compareBy({ it.first.source != StopSource.NATIONAL }, { -it.first.points.size }, { it.second }))
+                    NearbyStop(kept.first.stop, sameName.minOf { it.second })
+                }
                 .sortedBy { it.distanceMeters }
             if (result.size >= 5) break
             radius *= 2
@@ -81,6 +125,7 @@ class TransitRepository(
     suspend fun departures(stop: Stop, count: Int, pageCursor: String? = null): StopDepartures {
         val language = languageAt(stop.location, stop.country())
         val result = api.stopTimes(stop.id, stop.location, count, pageCursor, language).toStopDepartures(userLanguage())
+            .let { it.copy(departures = departuresOfStop(it.departures, stop)) }
         if (boardLocations.size > MAX_BOARD_LOCATIONS) boardLocations.clear()
         boardLocations[stop.id] = stop.location
         result.departures.forEach { departure -> departure.stopId?.let { boardLocations[it] = stop.location } }
@@ -108,9 +153,8 @@ class TransitRepository(
     suspend fun similarStops(stop: Stop): List<NearbyStop> {
         similarStopsCache[stop.id]?.let { return it }
         val (min, max) = boundingBox(stop.location, SIMILAR_STOP_METERS)
-        val candidates = api.mapStops(min, max, language = languageAt(stop.location, stop.country()))
-            .filter { it.stopId != null }
-            .map { it.toStop() }
+        val candidates = localStops(api.mapStops(min, max, language = languageAt(stop.location, stop.country()), grouped = false))
+            .map { it.stop }
         val result = similarStopsNearby(stop, candidates)
         if (similarStopsCache.size > MAX_BOARD_LOCATIONS) similarStopsCache.clear()
         similarStopsCache[stop.id] = result
@@ -157,6 +201,11 @@ private const val MAX_BOARD_LOCATIONS = 2000
 private const val SAME_STOP_METERS = 300
 private const val MAX_RECENT_BOARDS = 8
 private const val MAP_DEPARTURES = 60
+
+/** Search results checked for a national version: the first ones, in at most a few areas. */
+private const val MAX_RESOLVED_RESULTS = 8
+private const val MAX_RESOLVED_AREAS = 3
+private const val RESOLVE_AREA_METERS = 500
 
 /** Runs [block], turning failures (but not cancellation) into a [Result]. */
 suspend fun <T> safeCall(block: suspend () -> T): Result<T> = try {

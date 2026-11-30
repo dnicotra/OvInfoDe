@@ -178,3 +178,31 @@ What the data looked like on 2026-11-27 around 06:00 local time (Paris Gare de L
 | Operators | "SNCF VOYAGEURS"; IDFM's bus operators by area ("Seine Orly", "Rive Droite") | "SNCF"; the others as sent |
 
 **Limits.** Paris Gare de Lyon is two stops in search: the Île-de-France one (RER, metro, buses) and the SNCF one (TGV, TER); each board only shows its own feed's departures. Italo-like gaps: none found, but SNCF's TER platforms appear only shortly before departure (as in the stations), and some TGV come with a hall ("Hall 1") instead of a track until then.
+
+## 9. National APIs and stops in several timetables
+
+*Added November 2026, after the question whether the app should use a country's own API where there is one, such as OVapi in the Netherlands.*
+
+**Departures: Transitous stays.** OVapi (`v0.ovapi.nl`) still answers without a key. But it has only buses, trams, metros and ferries (no NS trains), and its `/journey/` and `/line/` endpoints returned nothing, so it could only replace departure boards. Its stops share no ids with Transitous's. On Monday 2026-11-30 around 09:30, at 12 big Dutch bus stations, OVapi marked 73 % of the departures as real-time, against 31 % in Transitous; the gap is in the OpenOV GTFS-Realtime feed that Transitous reads, not in Transitous. But for those journeys OVapi's planned times ran 1–4 minutes later than the published timetable. Against the vehicles' GPS positions, on 28 departures the bus left more than a minute before OVapi's time in 11 cases and never before Transitous's time; Transitous's times were early instead, by over two minutes for 6 of the 28. Belgium's iRail (`api.irail.be`, keyless) does add something: platforms for every SNCB train (Bruxelles-Central: 59 of 59; Transitous's SNCB data has none). The NS, DB, mobiliteit.lu, SNCF and Île-de-France APIs need a personal key.
+
+**Stops: the national timetable is already in Transitous.** The positions and names OVapi has come from the same national stop registry as the OpenOV timetable in Transitous. The trouble is elsewhere. Asked for the stops of an area (`map/stops?grouped=true`) or searched for one (`geocode`), Transitous answers with one stop per group of stops it considers one place, and it often picks a copy from another timetable to stand for the group, with that copy's name and position. Recorded on 2026-11-30:
+
+| Place | Shown as (feed) | What it is |
+|---|---|---|
+| Maastricht station | "Maastricht (NL)" (SNCB) and "Maastricht" (European Sleeper) | one station, twice; the Dutch "Maastricht" not listed |
+| Maastricht bus station | "Maastricht (International Bus Station)" (FlixBus), 160 m away on the other side of the station; in search "Maastricht, Station (Bus)" at FlixBus's position | Arriva's bays in front of the station; the board mixed the city buses, De Lijn's and TEC's buses to Belgium, FlixBus and trains |
+| Amsterdam, Utrecht, Eindhoven, Venlo, Enschede Centraal | "… Centraal" from DELFI (the German timetable) | the Dutch station a few dozen metres away |
+| Amsterdam, Utrecht, Arnhem, Rotterdam bus stations | FlixBus's stops ("Amsterdam Central Station (Bus stop H)") | GVB's, Qbuzz's, Breng's, RET's stops |
+| Köln Hbf | "Köln Hauptbahnhof" (Austrian railway data) | DELFI's Köln Hbf |
+| Aachen | SNCB's "Aachen Hbf (DE)", TEC's "AACHEN Normaluhr" | DELFI's stops |
+
+So the app now asks for every stop and platform of every feed (`grouped=false`, 1–3 KiB for 500 m in a city centre) and builds the list itself (`data/LocalStops.kt`):
+
+- A stop belongs to its country's own timetable ("national") when the feed's country code is the country it lies in: OpenOV in the Netherlands, DELFI and its regional feeds in Germany, SNCB/STIB/De Lijn/TEC in Belgium, and so on. Feeds of other countries are copies there, and international operators' feeds (`eu-…`, FlixBus, BlaBlaCar, Eurostar, ShowMeBus) are stops of their own.
+- National stops are listed as their timetable defines them: the platforms of a station as one stop (its parent station; at Maastricht `stoparea:17969` for the trains, `NL:S:66590640` for the buses), at the platforms' position.
+- Copies from other countries' timetables, and operators' train stops (Eurostar, FlixTrain, European Sleeper), are left out where a national stop lies within 80 m. The API lists their departures with the national stop.
+- Operators' coach stops stay as stops of their own (unless a national stop nearby has exactly their name). Their boards show only their coaches, and coaches farther than 60 m from a national stop are left off its board. Where FlixBus stops at the bus station itself (Enschede, 1 m), its coaches stay on that board too. FlixBus's stops are not always on the national boards (Utrecht and Rotterdam keep them apart), so leaving them out of the list would lose them.
+- Stops with the same name are listed once, except a train station and a tram, metro or bus stop named like it: Rotterdam Centraal's trains and RET's "Rotterdam, Rotterdam Centraal" have separate boards. Amsterdam Centraal's GVB areas (metro, trams, buses, ferries) share one board.
+- Search results from other feeds are replaced by the national stop they stand for: the one within 300 m with the same name, else the most words in common, else the closest. This takes one extra request per area, for the first eight results, and the answers are kept.
+
+**Limits.** Favourites saved before keep their old stop: a starred FlixBus stop that stood for Maastricht's bus station now shows only FlixBus, and "Also here" leads to the bus station. Countries without rules of their own (Switzerland, Austria) count every feed except those of the six countries and the operators as national.

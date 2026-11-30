@@ -25,6 +25,10 @@ import io.github.dnicotra.ovinfode.data.toTrip
  * The French ones (paris, lyon, strasbourg, mulhouse, rer_a, tgv6602) were recorded on 2026-11-27
  * at 06:05 local time (05:05 UTC), with real-time data, in French; data from SNCF, Île-de-France
  * Mobilités, Trenitalia France, Trenitalia, Soléa and the regional TER networks (Licence Ouverte / ODbL).
+ * The stops of every feed around Maastricht and Amsterdam stations, the search for "Maastricht
+ * station" and the board of Maastricht's bus station (with a FlixBus coach from across the
+ * station) were recorded on 2026-11-30 around 09:45 local time (08:45 UTC); data from OpenOV,
+ * DELFI e.V., SNCB, De Lijn, TEC, FlixBus and European Sleeper.
  */
 object Fixtures {
     fun text(name: String): String = requireNotNull(Fixtures::class.java.getResource("/fixtures/$name")) { "missing fixture $name" }.readText()
@@ -53,13 +57,19 @@ object Fixtures {
         "stoptimes_strasbourg.json", "stoptimes_paris_nord_sncf.json", "trip_rer_a.json", "trip_tgv6602.json", "mapstops_mulhouse.json",
     )
 
+    /** The stops of every feed around stations with copies in other feeds, and what they look like. */
+    val stations = listOf(
+        "mapstops_maastricht_ungrouped.json", "mapstops_amsterdam_centraal_ungrouped.json", "geocode_maastricht_station.json",
+        "stoptimes_maastricht_bus_station.json",
+    )
+
     /** Every recorded response except the reverse geocoding answers. */
     val all = listOf(
         "stoptimes_berlin_alexanderplatz.json", "stoptimes_koeln_hbf.json", "stoptimes_heidelberg_hbf.json",
         "trip_s3.json", "trip_ice1697.json", "geocode_alexanderplatz.json", "mapstops_koeln.json",
         "stoptimes_amsterdam_centraal.json", "stoptimes_utrecht_centraal.json", "stoptimes_amsterdam_leidseplein.json",
         "trip_ic2735.json", "trip_iff_ic3531.json", "mapstops_amsterdam_dam.json",
-    ) + italian + luxembourgish + belgian + french
+    ) + italian + luxembourgish + belgian + french + stations
 
     fun stopTimes(name: String): StopDepartures =
         TransitousApi.json.decodeFromString<StopTimesResponse>(text(name)).toStopDepartures()

@@ -166,10 +166,52 @@ object Countries {
     /** Country of the timetable feed a trip comes from ("20261126_09:27_nl-OpenOV_395288670"), if it has rules. */
     fun ofTrip(tripId: String?): Country? = tripId?.let { tripFeedCode.find(it) }?.let { byCode(it.groupValues[1]) }
 
+    /**
+     * Where the data of a stop comes from, compared with the country it lies in (see [StopSource]).
+     * Stop ids without a feed (places) count as [StopSource.NATIONAL].
+     */
+    fun source(stopId: String?, lat: Double, lon: Double): StopSource {
+        val feed = stopId?.substringBefore('_', missingDelimiterValue = "").orEmpty()
+        if (feed.isEmpty()) return StopSource.NATIONAL
+        if (feed.startsWith("eu-") || operatorFeedWords.any { feed.contains(it, ignoreCase = true) }) return StopSource.OPERATOR
+        val here = of(stopId, lat, lon)
+        val feedCode = feedCountryCode.find(feed)?.groupValues?.get(1)
+        return when {
+            // Countries without rules: copies come from the feeds of countries with rules (DELFI, SNCF).
+            here === OtherCountry -> if (byCode(feedCode) != null) StopSource.FOREIGN else StopSource.NATIONAL
+            feedCode == here.code -> StopSource.NATIONAL
+            else -> StopSource.FOREIGN
+        }
+    }
+
+    fun source(stop: Stop): StopSource = source(stop.id, stop.lat, stop.lon)
+
+    // International operators that publish their own stops: "eu-flixbus", "gb-flixbus", "eu-blablacar-bus",
+    // "fr-eurostar-…", "al-ShowMeBus" (coaches at Liège and Cologne). Everything starting with "eu-" is one too.
+    private val operatorFeedWords = listOf("flixbus", "blablacar", "eurostar", "showmebus")
+
     // "gs:delijn:…" and "gs:tec:…" (Belgian feeds) are GTFS stop namespaces, not country codes.
     private val localCountryCode = Regex("""^(?!gs:)([A-Za-z]{2}):[A-Za-z0-9]""")
     private val feedCountryCode = Regex("""^([a-z]{2})-""")
     private val tripFeedCode = Regex("""^\d{8}_\d{1,2}:\d{2}_([a-z]{2})-""")
+}
+
+/**
+ * Where the data of a stop comes from. Transitous merges every country's timetable, and the
+ * big stations are in several of them: Maastricht station is in the Dutch timetable (OpenOV),
+ * as "Maastricht, Bf" in the German one (DELFI), as "Maastricht (NL)" in SNCB's, and its bus
+ * station has a FlixBus stop round the corner. The API often picks one of the copies to stand
+ * for the whole station, at the copy's position and under its name.
+ */
+enum class StopSource {
+    /** The timetable of the country the stop lies in: its names, positions and stations are the local ones. */
+    NATIONAL,
+
+    /** Another country's timetable (DELFI's and SNCB's Dutch stations, TEC's stops in Aachen): mostly copies of national stops. */
+    FOREIGN,
+
+    /** An international operator's own stops (FlixBus, BlaBlaCar, European Sleeper, Eurostar), often apart from the local ones. */
+    OPERATOR,
 }
 
 fun NamedPlace.country(): Country = Countries.of(id, lat, lon)

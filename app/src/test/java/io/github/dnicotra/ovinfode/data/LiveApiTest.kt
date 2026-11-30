@@ -338,6 +338,27 @@ class LiveApiTest {
     }
 
     @Test
+    fun `dutch stations are the Dutch timetable's, with FlixBus's stops apart`() = runBlocking {
+        val dutch = TransitRepository(TransitousApi(userAgent = "Abfahrten-tests/0.1"), userLanguage = { "nl" })
+        val nearby = dutch.nearbyStops(LatLon(50.8500, 5.7054)) // Maastricht station
+        println("nearby: " + nearby.joinToString { "${it.stop.name} [${it.stop.id.substringBefore('_')}] ${it.distanceMeters} m" })
+        assertTrue(nearby.any { it.stop.name == "Maastricht" && it.stop.id.startsWith("nl-OpenOV_") })
+        assertTrue(nearby.any { it.stop.name == "Maastricht, Station Maastricht" && it.stop.id.startsWith("nl-OpenOV_") })
+        assertTrue("no copies of other timetables", nearby.none { it.stop.id.startsWith("be-sncb_") || it.stop.id.startsWith("de-DELFI_") })
+        assertTrue("each name once", nearby.map { it.stop.name }.toSet().size == nearby.size)
+
+        val busStation = nearby.first { it.stop.name == "Maastricht, Station Maastricht" }.stop
+        val board = dutch.departures(busStation, count = 60).departures
+        assertTrue(board.isNotEmpty())
+        assertTrue("no FlixBus from across the station", board.none { it.stopId.orEmpty().contains("flixbus") })
+
+        val found = dutch.searchStops("Maastricht station", near = null)
+        println("search: " + found.joinToString { "${it.name} [${it.id.substringBefore('_')}]" })
+        assertTrue(found.any { it.id.startsWith("nl-OpenOV_") && it.name == "Maastricht" })
+        assertTrue(found.none { it.id.startsWith("be-sncb_") })
+    }
+
+    @Test
     fun `nearby stops around Cologne cathedral`() = runBlocking {
         val nearby = repository.nearbyStops(LatLon(50.9420, 6.9580))
         println("nearby: " + nearby.joinToString { "${it.stop.name} ${it.distanceMeters} m" })

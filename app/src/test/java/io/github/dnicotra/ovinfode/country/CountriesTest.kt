@@ -198,4 +198,25 @@ class CountriesTest {
         assertNull(Countries.byCode("ch"))
         assertNull(Countries.byCode(null))
     }
+
+    @Test
+    fun `stops of a country's own timetable, of other countries' and of international operators`() {
+        fun source(id: String, lat: Double, lon: Double) = Countries.source(id, lat, lon)
+        // Maastricht station in the Dutch timetable and its copies; FlixBus across the station.
+        assertSame(StopSource.NATIONAL, source("nl-OpenOV_2993474", 50.850914, 5.704817))
+        assertSame(StopSource.FOREIGN, source("be-sncb_8400424", 50.85, 5.705392))
+        assertSame(StopSource.FOREIGN, source("de-DELFI_NL:S:mt", 50.849815, 5.705876))
+        assertSame(StopSource.FOREIGN, source("be-tec_gs:tec:LMastat3", 50.851215, 5.704116))
+        assertSame(StopSource.OPERATOR, source("eu-european-sleeper_8400424", 50.850178, 5.70525))
+        assertSame(StopSource.OPERATOR, source("eu-flixbus_dcbd7a02-9603-11e6-9066-549f350fcb0c", 50.852543, 5.705562))
+        assertSame(StopSource.OPERATOR, source("gb-flixbus_dcbd7a02-9603-11e6-9066-549f350fcb0c", 50.852543, 5.705562))
+        assertSame(StopSource.OPERATOR, source("fr-eurostar-gtfs-plan-de-transport-et-temps-reel_rotterdam", 51.9237, 4.4705))
+        // German stations: DELFI and its regional feeds are national, the Austrian railway data is a copy.
+        assertSame(StopSource.NATIONAL, source("de-DELFI_de:05315:11201:7:72", 50.9430, 6.9585))
+        assertSame(StopSource.NATIONAL, source("de-VBB_de:11000:900100003", 52.5215, 13.4113))
+        assertSame(StopSource.FOREIGN, source("at-Railway-Current-Reference-Data-2027_de:05315:11201:7:72", 50.9430, 6.9585))
+        // Countries without rules: their own feed is national, the copies of countries with rules are not.
+        assertSame(StopSource.NATIONAL, source("ch-opentransportdataswiss26_8503000", 47.3779, 8.5403)) // Zürich HB
+        assertSame(StopSource.FOREIGN, source("de-DELFI_8503000", 47.3779, 8.5403))
+    }
 }
