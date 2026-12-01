@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
@@ -44,6 +45,7 @@ import io.github.dnicotra.ovinfode.ui.theme.LocalStatusColors
 import io.github.dnicotra.ovinfode.util.Countdown
 import io.github.dnicotra.ovinfode.util.LineGroup
 import io.github.dnicotra.ovinfode.util.countdown
+import io.github.dnicotra.ovinfode.util.hasLeft
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -66,6 +68,7 @@ fun rememberNow(periodMillis: Long = 10_000): State<Instant> = produceState(init
 fun countdownText(countdown: Countdown): String = when (countdown) {
     Countdown.Now -> stringResource(R.string.now)
     is Countdown.Minutes -> stringResource(R.string.minutes_short, countdown.minutes.toInt())
+    is Countdown.Ago -> stringResource(R.string.minutes_ago, countdown.minutes.toInt())
     is Countdown.Clock -> countdown.time.clock()
 }
 
@@ -135,7 +138,10 @@ private fun DepartureClickArea(
     }
 }
 
-/** One departure on a departure board: line, destination, platform and countdown. */
+/** How much of a departure that has left still shows: enough to read, clearly not the next one. */
+private const val LEFT_ALPHA = 0.5f
+
+/** One departure on a departure board: line, destination, platform and countdown; greyed out once it has left. */
 @Composable
 fun DepartureRow(
     departure: Departure,
@@ -150,6 +156,7 @@ fun DepartureRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(clicks)
+            .alpha(if (departure.hasLeft(now)) LEFT_ALPHA else 1f)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

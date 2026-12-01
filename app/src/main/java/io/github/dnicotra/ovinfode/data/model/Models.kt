@@ -96,6 +96,8 @@ data class StopDepartures(
     val departures: List<Departure>,
     val alerts: List<Alert>,
     val nextPageCursor: String?,
+    /** The departures before these; null at the start of the timetable. */
+    val previousPageCursor: String? = null,
 )
 
 data class TripStop(

@@ -21,6 +21,37 @@ class LogicTest {
     }
 
     @Test
+    fun `countdown counts the minutes since a departure left, then shows its time`() {
+        assertEquals(Countdown.Now, countdown(t0.minusSeconds(30), t0))
+        assertEquals(Countdown.Ago(1), countdown(t0.minusSeconds(31), t0))
+        assertEquals(Countdown.Ago(1), countdown(t0.minusSeconds(60), t0))
+        assertEquals(Countdown.Ago(2), countdown(t0.minusSeconds(105), t0))
+        assertEquals(Countdown.Ago(59), countdown(t0.minusSeconds(59 * 60), t0))
+        assertEquals(Countdown.Clock(t0.minusSeconds(3600)), countdown(t0.minusSeconds(3600), t0))
+    }
+
+    @Test
+    fun `the board keeps the last few departures that left in the last five minutes`() {
+        // Gare de Lyon's metro, RER and buses: a dozen departures in five minutes.
+        val departures = Fixtures.stopTimes("stoptimes_paris_gare_de_lyon_idfm.json").departures
+        val now = departures.sortedBy { it.time }[20].time.plusSeconds(31)
+        val left = departures.filter { it.hasLeft(now) }
+        val recent = left.filter { !it.time.isBefore(now.minus(JUST_LEFT_WINDOW)) }
+        assertTrue("fixture has departures that left before the window", left.size > recent.size)
+        assertTrue("fixture has more recent departures than the board keeps", recent.size > JUST_LEFT_MAX)
+
+        val board = departures.onBoard(now, showEarlier = false)
+        val shown = board.filter { it.hasLeft(now) }
+        assertEquals(JUST_LEFT_MAX, shown.size)
+        // The ones that left last, in the board's order, before everything still to come.
+        assertEquals(recent.sortedBy { it.time }.takeLast(JUST_LEFT_MAX).toSet(), shown.toSet())
+        assertEquals(departures.upcoming(now), board.filterNot { it.hasLeft(now) })
+        assertEquals(departures.filter { it in board }, board)
+
+        assertEquals(departures, departures.onBoard(now, showEarlier = true))
+    }
+
+    @Test
     fun `upcoming drops departures that have left`() {
         val departures = Fixtures.berlin.departures
         val now = Instant.parse("2026-11-26T06:06:00Z")

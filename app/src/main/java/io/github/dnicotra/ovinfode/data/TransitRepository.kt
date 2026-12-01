@@ -27,6 +27,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.serialization.SerializationException
 import java.io.IOException
+import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -182,25 +183,30 @@ class TransitRepository(
 
     private val freshBoards = ConcurrentHashMap<String, FreshBoard>()
 
-    suspend fun departures(stop: Stop, count: Int, pageCursor: String? = null): StopDepartures {
+    /**
+     * The departures of [stop], [count] at most: from now on, or from [from] on (departures that
+     * have left), or the page that [pageCursor] points to.
+     */
+    suspend fun departures(stop: Stop, count: Int, pageCursor: String? = null, from: Instant? = null): StopDepartures {
         // Boards just loaded to compare stops are shown again as previews on the home screen.
-        if (pageCursor == null) {
+        val fromNow = pageCursor == null && from == null
+        if (fromNow) {
             freshBoards[stop.id]?.takeIf { clock() - it.loaded < FRESH_BOARD_MILLIS && it.count >= count }?.let { fresh ->
                 if (fresh.count == count) return fresh.board
                 return fresh.board.copy(departures = fresh.board.departures.take(count), nextPageCursor = null)
             }
         }
-        val board = loadDepartures(stop, count, pageCursor)
-        if (pageCursor == null) {
+        val board = loadDepartures(stop, count, pageCursor, from)
+        if (fromNow) {
             if (freshBoards.size > MAX_RECENT_BOARDS * 4) freshBoards.clear()
             freshBoards[stop.id] = FreshBoard(clock(), count, board)
         }
         return board
     }
 
-    private suspend fun loadDepartures(stop: Stop, count: Int, pageCursor: String?): StopDepartures {
+    private suspend fun loadDepartures(stop: Stop, count: Int, pageCursor: String?, from: Instant?): StopDepartures {
         val language = languageAt(stop.location, stop.country())
-        val result = api.stopTimes(stop.id, stop.location, count, pageCursor, language).toStopDepartures(userLanguage())
+        val result = api.stopTimes(stop.id, stop.location, count, pageCursor, language, from).toStopDepartures(userLanguage())
             .let { it.copy(departures = departuresOfStop(it.departures, stop)) }
         if (boardLocations.size > MAX_BOARD_LOCATIONS) boardLocations.clear()
         boardLocations[stop.id] = stop.location
