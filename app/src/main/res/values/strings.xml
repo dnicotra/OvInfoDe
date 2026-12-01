@@ -119,6 +119,9 @@
     <string name="map_attribution">Map © OpenStreetMap contributors</string>
     <string name="no_map_app">No app for directions found</string>
     <string name="map_other_stop">Also here: %1$s</string>
+    <string name="map_show_you">Show my position</string>
+    <string name="map_finding_you">Finding your position…</string>
+    <string name="map_legend_you">You</string>
     <string name="trip_map">Map of the trip</string>
     <string name="trip_map_show_vehicle">Show the vehicle</string>
     <string name="trip_map_show_trip">Show the whole trip</string>

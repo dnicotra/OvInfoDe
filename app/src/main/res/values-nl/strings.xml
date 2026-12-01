@@ -118,6 +118,9 @@
     <string name="map_attribution">Kaart © OpenStreetMap-bijdragers</string>
     <string name="no_map_app">Geen app voor routes gevonden</string>
     <string name="map_other_stop">Ook hier: %1$s</string>
+    <string name="map_show_you">Mijn locatie tonen</string>
+    <string name="map_finding_you">Je locatie wordt bepaald…</string>
+    <string name="map_legend_you">Jij</string>
     <string name="trip_map">Rit op de kaart</string>
     <string name="trip_map_show_vehicle">Voertuig tonen</string>
     <string name="trip_map_show_trip">Hele rit tonen</string>

@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.view.MotionEvent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.ZoomOutMap
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -71,6 +73,9 @@ import io.github.dnicotra.ovinfode.ui.components.clock
 import io.github.dnicotra.ovinfode.ui.components.icon
 import io.github.dnicotra.ovinfode.ui.components.lineColor
 import io.github.dnicotra.ovinfode.ui.components.rememberNow
+import io.github.dnicotra.ovinfode.ui.map.UserLocationDot
+import io.github.dnicotra.ovinfode.ui.map.UserLocationOverlay
+import io.github.dnicotra.ovinfode.ui.map.rememberLocationPermitted
 import io.github.dnicotra.ovinfode.ui.theme.PositionColors
 import io.github.dnicotra.ovinfode.util.MapVehicle
 import io.github.dnicotra.ovinfode.util.PositionSource
@@ -90,6 +95,7 @@ import kotlin.math.hypot
 /**
  * A trip on the map: where it runs, its stops, and where its vehicle is, measured by GPS (blue)
  * or estimated from real-time times (green) or from the timetable (grey); see [mapVehicle].
+ * The user's position shows too, when the app may use it.
  */
 @Composable
 fun TripMapScreen(viewModel: TripMapViewModel, onBack: () -> Unit, onOpenStop: (Stop) -> Unit) {
@@ -140,6 +146,8 @@ private fun TripMapBody(trip: Trip, state: TripMapUiState, now: Instant, onOpenS
     val vehicle = mapVehicle(trip, state.fix, now, route)
     var selected by remember(trip.id) { mutableIntStateOf(-1) }
     val camera = remember { MapCamera() }
+    val context = LocalContext.current
+    val locationPermitted = rememberLocationPermitted()
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
             TripMap(trip, route, vehicle, state.highlightIndex, selected, camera, onSelectStop = { selected = it })
@@ -155,6 +163,11 @@ private fun TripMapBody(trip: Trip, state: TripMapUiState, now: Instant, onOpenS
                 SmallFloatingActionButton(onClick = { camera.showRoute(route) }) {
                     Icon(Icons.Filled.ZoomOutMap, contentDescription = stringResource(R.string.trip_map_show_trip))
                 }
+                if (locationPermitted) {
+                    SmallFloatingActionButton(onClick = { if (!camera.showUser()) Toast.makeText(context, R.string.map_finding_you, Toast.LENGTH_SHORT).show() }) {
+                        Icon(Icons.Filled.MyLocation, contentDescription = stringResource(R.string.map_show_you))
+                    }
+                }
             }
             Text(
                 stringResource(R.string.map_attribution),
@@ -163,13 +176,21 @@ private fun TripMapBody(trip: Trip, state: TripMapUiState, now: Instant, onOpenS
                 modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp),
             )
         }
-        TripMapPanel(trip, state, vehicle, now, selected, onOpenStop)
+        TripMapPanel(trip, state, vehicle, now, selected, showUser = locationPermitted, onOpenStop)
     }
 }
 
-/** What the vehicle is doing, the next stop, the stop tapped on the map and the colours' meaning. */
+/** What the vehicle is doing, the next stop, the stop tapped on the map and the colours' meaning ([showUser]: the user's dot's too). */
 @Composable
-private fun TripMapPanel(trip: Trip, state: TripMapUiState, vehicle: MapVehicle?, now: Instant, selected: Int, onOpenStop: (Stop) -> Unit) {
+private fun TripMapPanel(
+    trip: Trip,
+    state: TripMapUiState,
+    vehicle: MapVehicle?,
+    now: Instant,
+    selected: Int,
+    showUser: Boolean,
+    onOpenStop: (Stop) -> Unit,
+) {
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         Modifier
@@ -213,6 +234,13 @@ private fun TripMapPanel(trip: Trip, state: TripMapUiState, vehicle: MapVehicle?
             LegendItem(PositionColors.gps, stringResource(R.string.trip_map_legend_gps))
             LegendItem(PositionColors.realtime, stringResource(R.string.trip_map_legend_realtime))
             LegendItem(PositionColors.timetable, stringResource(R.string.trip_map_legend_timetable))
+            if (showUser) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    UserLocationDot(size = 10)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.map_legend_you), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
@@ -259,19 +287,26 @@ fun positionColor(source: PositionSource): Color = when (source) {
     PositionSource.TIMETABLE -> PositionColors.timetable
 }
 
-/** Moves the map on request; the map registers itself once it exists. */
+/** Moves the map on request; the map and the user's position register themselves once they exist. */
 private class MapCamera {
     var map: MapView? = null
+    var user: UserLocationOverlay? = null
     var centered = false
 
     fun showVehicle(vehicle: MapVehicle) {
         val map = map ?: return
+        user?.mapMoved()
         if (map.zoomLevelDouble < VEHICLE_ZOOM) map.controller.setZoom(VEHICLE_ZOOM)
         map.controller.animateTo(vehicle.location.toGeoPoint())
     }
 
-    fun showRoute(route: TripRoute) {
+    /** False while the user's position is not known yet (the map moves once it is). */
+    fun showUser(): Boolean = user?.showUser() ?: false
+
+    /** [byUser]: on request, rather than as the first view. */
+    fun showRoute(route: TripRoute, byUser: Boolean = true) {
         val map = map ?: return
+        if (byUser) user?.mapMoved()
         val points = route.points.map { it.toGeoPoint() }
         if (points.size < 2) return
         val fit = { map.zoomToBoundingBox(BoundingBox.fromGeoPointsSafe(points).increaseByScale(1.15f), false) }
@@ -280,6 +315,11 @@ private class MapCamera {
 
     companion object {
         const val VEHICLE_ZOOM = 14.0
+        const val ROUTE_MAX_ZOOM = 18.0
+
+        /** The first view zooms out up to this many levels to show the user too: near the vehicle, or along the route. */
+        const val VEHICLE_ZOOM_OUT = 2.0
+        const val ROUTE_ZOOM_OUT = 1.0
     }
 }
 
@@ -305,6 +345,7 @@ private fun TripMap(
             controller.setZoom(12.0)
         }
     }
+    val user = remember { UserLocationOverlay(context, mapView).also { mapView.overlays += it } }
     val lineColor = lineColor(trip.line).toArgb()
     val path = remember(route) {
         Polyline(mapView).apply {
@@ -321,6 +362,7 @@ private fun TripMap(
     val vehicleOverlay = remember { VehicleOverlay(context) }
     DisposableEffect(lifecycle, mapView) {
         camera.map = mapView
+        camera.user = user
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> mapView.onResume()
@@ -332,6 +374,7 @@ private fun TripMap(
         onDispose {
             lifecycle.removeObserver(observer)
             camera.map = null
+            camera.user = null
             mapView.onDetach()
         }
     }
@@ -344,19 +387,22 @@ private fun TripMap(
             stops.highlight = highlightIndex
             stops.selected = selected
             map.overlays += stops
+            map.overlays += user
             vehicleOverlay.vehicle = vehicle
             vehicleOverlay.color = vehicle?.source?.let { positionColor(it).toArgb() } ?: 0
             vehicleOverlay.label = trip.line.name
             map.overlays += vehicleOverlay
             if (!camera.centered) {
                 camera.centered = true
-                // The vehicle if it is on its way, else the whole trip.
+                // The vehicle if it is on its way, else the whole trip; and the user, if near.
                 if (vehicle != null) {
                     map.controller.setZoom(MapCamera.VEHICLE_ZOOM)
                     map.controller.setCenter(vehicle.location.toGeoPoint())
+                    user.includeInFirstView(listOf(vehicle.location.toGeoPoint()), MapCamera.VEHICLE_ZOOM, MapCamera.VEHICLE_ZOOM_OUT)
                 } else {
                     map.controller.setCenter(route.points.first().toGeoPoint())
-                    camera.showRoute(route)
+                    camera.showRoute(route, byUser = false)
+                    user.includeInFirstView(route.points.map { it.toGeoPoint() }, MapCamera.ROUTE_MAX_ZOOM, MapCamera.ROUTE_ZOOM_OUT)
                 }
             }
             map.invalidate()
