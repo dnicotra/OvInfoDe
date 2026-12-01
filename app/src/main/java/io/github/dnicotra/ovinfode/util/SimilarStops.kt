@@ -51,6 +51,13 @@ fun similarStopNames(a: String, b: String): Boolean {
 }
 
 /**
+ * True when [a] and [b] both name a station by the same word ("München Hbf" and "Hbf Süd",
+ * "Aachen Hbf" and "Aachen Hbf (Bus)"): close together, parts of one station, maybe.
+ */
+fun shareStationWord(a: String, b: String): Boolean =
+    (significantWords(a) intersect significantWords(b)).any { it in stationWords }
+
+/**
  * The stops among [candidates] that belong to the same place as [stop]: close by, with a similar
  * name, closest first. Other parts of [stop] itself (the same name a few steps away) are left out,
  * and of several stops of one name the closest is kept.

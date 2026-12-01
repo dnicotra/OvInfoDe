@@ -1,16 +1,23 @@
 package io.github.dnicotra.ovinfode.data
 
 import io.github.dnicotra.ovinfode.FakeTransitous
+import io.github.dnicotra.ovinfode.Fixtures
 import io.github.dnicotra.ovinfode.country.Countries
 import io.github.dnicotra.ovinfode.country.StopSource
+import io.github.dnicotra.ovinfode.data.api.PlaceDto
+import io.github.dnicotra.ovinfode.data.api.TransitousApi
+import io.github.dnicotra.ovinfode.data.model.Departure
 import io.github.dnicotra.ovinfode.data.model.LatLon
+import io.github.dnicotra.ovinfode.data.model.Line
 import io.github.dnicotra.ovinfode.data.model.Stop
+import io.github.dnicotra.ovinfode.data.model.TransportMode
 import io.github.dnicotra.ovinfode.util.distanceMeters
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 
 /**
  * Stations that are in several feeds, as recorded on 2026-11-30: Maastricht station (OpenOV,
@@ -112,5 +119,107 @@ class LocalStopsTest {
         val eindhovenFlixBus = Stop("eu-flixbus_dcc15c7e-9603-11e6-9066-549f350fcb0c", "Eindhoven Station (John F. Kennedylaan)", 51.4443, 5.4790)
         val station = LocalStop(Stop("nl-OpenOV_stoparea:17940", "Eindhoven Centraal", 51.4430, 5.4800), StopSource.NATIONAL, listOf(LatLon(51.4430, 5.4800)))
         assertEquals(null, nationalVersionOf(eindhovenFlixBus, listOf(station)))
+    }
+
+    private val aachen = LatLon(50.7678, 6.0912)
+
+    @Test
+    fun `the platforms of Aachen's bus station are one stop, whatever DELFI and AVV call them`() {
+        val places = TransitousApi.json.decodeFromString<List<PlaceDto>>(Fixtures.text("mapstops_aachen_ungrouped.json"))
+        val hbf = localStops(places).filter { it.stop.name.startsWith("Aachen Hbf") && it.distanceTo(aachen) < 200 }
+
+        assertEquals(hbf.joinToString { "${it.stop.name} ${it.stop.id}" }, 2, hbf.size)
+        val station = hbf.single { it.stop.name == "Aachen Hbf" }
+        assertEquals("de-DELFI_de:05334:1008", station.stop.id)
+        assertTrue(station.hasTrains)
+        // Platforms "Aachen, Hbf" and "Aachen, Hauptbahnhof (Bus)" of place de:05334:1007, from DELFI and AVV.
+        val buses = hbf.single { it.stop.name == "Aachen Hbf (Bus)" }
+        assertEquals("de:05334:1007", registerPlace(buses.stop.id))
+        assertTrue("${buses.points.size} platforms", buses.points.size >= 8)
+        assertFalse(buses.hasTrains)
+    }
+
+    @Test
+    fun `Aachen Hbf is listed once, the bus station shares its board`() = runBlocking {
+        // Every stop of Aachen Hbf gets the same board: the trains and the buses.
+        val (fake, repository) = repository(
+            "/api/v6/map/stops" to "mapstops_aachen_ungrouped.json",
+            "/api/v6/stoptimes" to "stoptimes_aachen_hbf.json",
+        )
+        val nearby = repository.nearbyStops(aachen)
+        println(nearby.joinToString { "${it.stop.name} ${it.distanceMeters} m" })
+
+        val hbf = nearby.filter { it.stop.name.startsWith("Aachen Hbf") }
+        assertEquals(listOf("de-DELFI_de:05334:1008"), hbf.map { it.stop.id })
+        assertTrue("stops named otherwise stay", nearby.any { it.stop.name == "Aachen, Normaluhr" })
+        assertTrue(nearby.none { it.stop.id.startsWith("be-sncb_") || it.stop.id.startsWith("nl-OpenOV_") })
+
+        // The home screen's previews use the boards just loaded.
+        val loaded = fake.requestsTo("/api/v6/stoptimes").size
+        assertTrue("$loaded boards compared", loaded in 2..8)
+        repository.departures(hbf.single().stop, count = 8)
+        assertEquals(loaded, fake.requestsTo("/api/v6/stoptimes").size)
+
+        // "Also here" does not offer the bus station: its board is the one shown.
+        assertTrue(repository.similarStops(hbf.single().stop).none { it.stop.name.startsWith("Aachen Hbf") })
+    }
+
+    @Test
+    fun `Aachen Hbf's bus station shows its buses, not the station's trains`() = runBlocking {
+        val (_, repository) = repository("/api/v6/stoptimes" to "stoptimes_aachen_hbf.json")
+        val busStation = Stop("de-DELFI_de:05334:1007:1:1_G", "Aachen Hbf (Bus)", 50.76812, 6.08999, modes = sortedSetOf(TransportMode.BUS, TransportMode.ON_DEMAND))
+        val departures = repository.departures(busStation, count = 30).departures
+
+        assertTrue(departures.isNotEmpty())
+        assertTrue(departures.joinToString { "${it.line.name} ${it.line.mode}" }, departures.all { it.line.mode == TransportMode.BUS || it.line.mode == TransportMode.ON_DEMAND })
+        // Without modes (a stop saved by an older version), the board is the API's.
+        val unknown = repository.departures(busStation.copy(id = "de-DELFI_de:05334:1007:2:2", modes = sortedSetOf()), count = 30).departures
+        assertTrue(unknown.any { it.line.mode.isRail })
+    }
+
+    @Test
+    fun `stops with boards of their own stay apart`() = runBlocking {
+        val boards = mapOf(
+            "nl-OpenOV_stoparea:17969" to "stoptimes_maastricht_station.json",
+            "nl-OpenOV_NL:S:66590640" to "stoptimes_maastricht_buses_morning.json",
+        )
+        val fake = FakeTransitous(mapOf("/api/v6/map/stops" to "mapstops_maastricht_ungrouped.json")) { request ->
+            if (request.url.encodedPath != "/api/v6/stoptimes") return@FakeTransitous null
+            val stopId = request.url.queryParameter("stopId").orEmpty()
+            val fixture = boards[stopId] ?: if ("flixbus" in stopId) "stoptimes_maastricht_bus_station.json" else null
+            fixture?.let { 200 to Fixtures.text(it) } ?: (404 to """{"error":"no fixture"}""")
+        }
+        val names = TransitRepository(fake.api, userLanguage = { "nl" }).nearbyStops(maastricht).map { it.stop.name }
+
+        assertTrue(names.toString(), names.containsAll(listOf("Maastricht", "Maastricht, Station Maastricht", "Maastricht (International Bus Station)")))
+    }
+
+    private fun departure(trip: String, minute: Long) = Departure(
+        tripId = trip, line = Line("1", TransportMode.BUS), headsign = "X",
+        scheduled = Instant.parse("2026-12-01T08:00:00Z").plusSeconds(minute * 60), estimated = null,
+        platform = null, scheduledPlatform = null, cancelled = false, operator = null, stopId = null, stopName = "S", tripNumber = null,
+    )
+
+    @Test
+    fun `a board covers another when it holds its departures, up to the time both reach`() {
+        val busy = (0L..9L).map { departure("t$it", it) } // every minute until 08:09
+        val quiet = listOf(0L, 4L, 8L, 30L).map { departure("t$it", it) } // until 08:30
+        assertTrue(boardCovers(busy, busy))
+        assertTrue("later departures are not compared", boardCovers(busy, quiet))
+        assertFalse(boardCovers(quiet, busy))
+        assertFalse(boardCovers(busy, listOf(0L, 4L, 8L).map { departure("other$it", it) }))
+        assertFalse("too few to tell", boardCovers(busy, quiet.take(2)))
+        assertFalse(boardCovers(emptyList(), busy))
+    }
+
+    @Test
+    fun `places of the German stop register`() {
+        assertEquals("de:05334:1007", registerPlace("de-DELFI_de:05334:1007:1:1_G"))
+        assertEquals("de:05334:1007", registerPlace("de-AVV-Aachen_de:05334:1007:2:2"))
+        assertEquals("de:05334:1008", registerPlace("de-DELFI_de:05334:1008"))
+        assertEquals("de:09162:6", registerPlace("de-DELFI_de:09162:6:40"))
+        assertEquals(null, registerPlace("nl-OpenOV_NL:S:66590640"))
+        assertEquals(null, registerPlace("be-tec_gs:tec:LaAhaup2"))
+        assertEquals(null, registerPlace("nl-OpenOV_2860697"))
     }
 }
