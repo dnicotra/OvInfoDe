@@ -117,4 +117,20 @@
     <string name="map_attribution">Carte © les contributeurs d’OpenStreetMap</string>
     <string name="no_map_app">Aucune application d’itinéraire trouvée</string>
     <string name="map_other_stop">Aussi ici : %1$s</string>
+    <string name="trip_map">Trajet sur la carte</string>
+    <string name="trip_map_show_vehicle">Afficher le véhicule</string>
+    <string name="trip_map_show_trip">Afficher tout le trajet</string>
+    <string name="trip_map_gps_seconds">Position GPS, il y a %1$d s</string>
+    <string name="trip_map_gps_minutes">Position GPS, il y a %1$d min</string>
+    <string name="trip_map_estimated_realtime">Position estimée, d\'après le temps réel</string>
+    <string name="trip_map_estimated_timetable">Position estimée, d\'après l\'horaire</string>
+    <string name="trip_map_departs">Pas encore parti, départ à %1$s</string>
+    <string name="trip_map_no_gps_operator">L\'exploitant ne publie pas la position de ses véhicules</string>
+    <string name="trip_map_no_gps_now">Pas de position GPS récente pour ce véhicule</string>
+    <string name="trip_map_next_stop">Prochain arrêt : %1$s</string>
+    <string name="trip_map_legend_gps">GPS</string>
+    <string name="trip_map_legend_realtime">Estimation temps réel</string>
+    <string name="trip_map_legend_timetable">Estimation horaire</string>
+    <string name="about_legend_gps">Bleu : position GPS du véhicule sur la carte du trajet</string>
+    <string name="about_vehicles_text">Les positions des véhicules sur les cartes de trajet viennent des données publiques des exploitants quand il y en a : OpenOV pour les bus, trams et métros néerlandais, TEC pour la Wallonie, BusOne pour des réseaux italiens et transport.data.gouv.fr pour quelques réseaux français. Ailleurs, la carte estime la position d\'après les horaires.</string>
 </resources>

@@ -26,6 +26,8 @@ import io.github.dnicotra.ovinfode.ui.map.StopMapScreen
 import io.github.dnicotra.ovinfode.ui.map.StopMapViewModel
 import io.github.dnicotra.ovinfode.ui.search.SearchScreen
 import io.github.dnicotra.ovinfode.ui.search.SearchViewModel
+import io.github.dnicotra.ovinfode.ui.trip.TripMapScreen
+import io.github.dnicotra.ovinfode.ui.trip.TripMapViewModel
 import io.github.dnicotra.ovinfode.ui.trip.TripScreen
 import io.github.dnicotra.ovinfode.ui.trip.TripViewModel
 import kotlinx.serialization.Serializable
@@ -76,6 +78,14 @@ data class TripRoute(
 )
 
 fun Departure.toTripRoute() = TripRoute(tripId, stopId, stopName)
+
+/** A trip on the map. */
+@Serializable
+data class TripMapRoute(
+    val tripId: String,
+    val fromStopId: String? = null,
+    val fromStopName: String? = null,
+)
 
 /** Ignores taps while a screen transition is still running (prevents double navigation). */
 private fun NavController.navigateSafely(route: Any) {
@@ -165,6 +175,15 @@ fun AppNavHost(container: AppContainer) {
             val route = entry.toRoute<TripRoute>()
             TripScreen(
                 viewModel = viewModel { TripViewModel(container, route.tripId, route.fromStopId, route.fromStopName) },
+                onBack = { nav.backSafely() },
+                onOpenStop = { nav.openStop(it) },
+                onOpenMap = { nav.navigateSafely(TripMapRoute(route.tripId, route.fromStopId, route.fromStopName)) },
+            )
+        }
+        composable<TripMapRoute> { entry ->
+            val route = entry.toRoute<TripMapRoute>()
+            TripMapScreen(
+                viewModel = viewModel { TripMapViewModel(container, route.tripId, route.fromStopId, route.fromStopName) },
                 onBack = { nav.backSafely() },
                 onOpenStop = { nav.openStop(it) },
             )

@@ -7,6 +7,16 @@ import io.github.dnicotra.ovinfode.country.Luxembourg
 import io.github.dnicotra.ovinfode.country.Netherlands
 import io.github.dnicotra.ovinfode.country.country
 import io.github.dnicotra.ovinfode.data.api.TransitousApi
+import io.github.dnicotra.ovinfode.data.realtime.GtfsRealtime
+import io.github.dnicotra.ovinfode.data.realtime.VEHICLE_FEEDS
+import io.github.dnicotra.ovinfode.data.realtime.VehicleTracker
+import io.github.dnicotra.ovinfode.util.PositionSource
+import io.github.dnicotra.ovinfode.util.distanceMeters
+import io.github.dnicotra.ovinfode.util.estimatedVehicle
+import io.github.dnicotra.ovinfode.util.mapVehicle
+import okhttp3.Request
+import org.junit.Assert.assertEquals
+import java.time.Duration
 import io.github.dnicotra.ovinfode.data.model.LatLon
 import io.github.dnicotra.ovinfode.data.model.TransportMode
 import io.github.dnicotra.ovinfode.util.districtOf
@@ -356,6 +366,36 @@ class LiveApiTest {
         println("search: " + found.joinToString { "${it.name} [${it.id.substringBefore('_')}]" })
         assertTrue(found.any { it.id.startsWith("nl-OpenOV_") && it.name == "Maastricht" })
         assertTrue(found.none { it.id.startsWith("be-sncb_") })
+    }
+
+    @Test
+    fun `a running Dutch bus is on its trip's map where its GPS says`() = runBlocking {
+        val http = OkHttpClient()
+        val feed = http.newCall(Request.Builder().url(VEHICLE_FEEDS.getValue("nl-OpenOV")).header("User-Agent", "Abfahrten-tests/0.1").build())
+            .execute().use { it.body.bytes() }
+        val now = Instant.now()
+        val fresh = GtfsRealtime.vehiclePositions(feed).filter { it.time != null && Duration.between(it.time, now).seconds < 120 }
+        println("${fresh.size} Dutch vehicles with a fresh position")
+        assertTrue(fresh.size > 100)
+        val tracker = VehicleTracker("Abfahrten-tests/0.1")
+        // Find a few of them on Transitous's boards near them.
+        var checked = 0
+        for (fix in fresh.shuffled().take(12)) {
+            val url = "https://api.transitous.org/api/v6/stoptimes?center=${fix.location.lat},${fix.location.lon}&radius=400&n=60"
+            val board = http.newCall(Request.Builder().url(url).header("User-Agent", "Abfahrten-tests/0.1").build()).execute().use { it.body.string() }
+            val tripId = Regex(""""tripId":"(\d{8}_\d{1,2}:\d{2}_nl-OpenOV_${Regex.escape(fix.tripId)})"""").find(board)?.groupValues?.get(1) ?: continue
+            val trip = repository.trip(tripId, withShape = true)
+            val vehicle = mapVehicle(trip, tracker.position(tripId), Instant.now())
+            val nearestShapePoint = trip.shape.minOf { distanceMeters(it, fix.location) }
+            println("${trip.line.name} → ${trip.headsign}: ${vehicle?.source}, ${trip.shape.size} shape points, GPS ${nearestShapePoint.toInt()} m from the shape")
+            assertEquals(PositionSource.GPS, vehicle?.source)
+            assertTrue("GPS ${nearestShapePoint.toInt()} m from the route", nearestShapePoint < 500)
+            estimatedVehicle(trip, Instant.now())?.let { estimate ->
+                println("    estimate (${estimate.source}) ${distanceMeters(estimate.location, fix.location).toInt()} m from the GPS")
+            }
+            if (++checked == 3) break
+        }
+        assertTrue("trips found: $checked", checked >= 1)
     }
 
     @Test

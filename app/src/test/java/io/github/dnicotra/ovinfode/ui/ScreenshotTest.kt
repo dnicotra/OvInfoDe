@@ -32,7 +32,10 @@ import io.github.dnicotra.ovinfode.ui.search.SearchContent
 import io.github.dnicotra.ovinfode.ui.search.SearchResult
 import io.github.dnicotra.ovinfode.ui.search.SearchUiState
 import io.github.dnicotra.ovinfode.ui.theme.AppTheme
+import io.github.dnicotra.ovinfode.data.realtime.GtfsRealtime
 import io.github.dnicotra.ovinfode.ui.trip.TripContent
+import io.github.dnicotra.ovinfode.ui.trip.TripMapContent
+import io.github.dnicotra.ovinfode.ui.trip.TripMapUiState
 import io.github.dnicotra.ovinfode.ui.trip.TripUiState
 import io.github.dnicotra.ovinfode.util.distanceMeters
 import io.github.dnicotra.ovinfode.util.indexOfStop
@@ -125,6 +128,17 @@ class ScreenshotTest {
             lastUpdated = Instant.parse("2026-11-26T06:05:30Z"),
         )
         capture("trip") { TripContent(state, Instant.parse("2026-11-26T06:05:30Z"), {}, {}) }
+    }
+
+    /** Bus 2 from Weert station to Laar on its map, where its GPS put it 20 seconds before, in Dutch. */
+    @Test
+    @Config(qualifiers = "nl-rNL-w400dp-h860dp-xxhdpi")
+    fun tripMap() {
+        val trip = Fixtures.trip("trip_nl_bus_shape.json", "20261201_10:04_nl-OpenOV_403506069", "nl")
+        val feed = requireNotNull(javaClass.getResource("/fixtures/vehicle_positions_nl.pb")).readBytes()
+        val fix = GtfsRealtime.vehiclePositions(feed).first { it.tripId == "403506069" }
+        val state = TripMapUiState(loading = false, trip = trip, highlightIndex = 0, gpsCovered = true, fix = fix)
+        capture("trip_map") { TripMapContent(state, Instant.parse("2026-12-01T09:11:40Z"), {}, {}, {}) }
     }
 
     /** The ICE from Heidelberg to Stuttgart, whose final stop is called just "Hauptbahnhof" in the data. */

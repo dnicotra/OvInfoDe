@@ -116,4 +116,20 @@
     <string name="map_attribution">Karte © OpenStreetMap-Mitwirkende</string>
     <string name="no_map_app">Keine App für Routen gefunden</string>
     <string name="map_other_stop">Auch hier: %1$s</string>
+    <string name="trip_map">Fahrt auf der Karte</string>
+    <string name="trip_map_show_vehicle">Fahrzeug zeigen</string>
+    <string name="trip_map_show_trip">Ganze Fahrt zeigen</string>
+    <string name="trip_map_gps_seconds">GPS-Position, vor %1$d s</string>
+    <string name="trip_map_gps_minutes">GPS-Position, vor %1$d min</string>
+    <string name="trip_map_estimated_realtime">Geschätzte Position, aus Echtzeitdaten</string>
+    <string name="trip_map_estimated_timetable">Geschätzte Position, aus dem Fahrplan</string>
+    <string name="trip_map_departs">Noch nicht abgefahren, Abfahrt um %1$s</string>
+    <string name="trip_map_no_gps_operator">Das Verkehrsunternehmen veröffentlicht keine Fahrzeugpositionen</string>
+    <string name="trip_map_no_gps_now">Keine aktuelle GPS-Position für dieses Fahrzeug</string>
+    <string name="trip_map_next_stop">Nächster Halt: %1$s</string>
+    <string name="trip_map_legend_gps">GPS</string>
+    <string name="trip_map_legend_realtime">Schätzung aus Echtzeit</string>
+    <string name="trip_map_legend_timetable">Schätzung aus Fahrplan</string>
+    <string name="about_legend_gps">Blau: GPS-Position des Fahrzeugs auf der Fahrtkarte</string>
+    <string name="about_vehicles_text">Fahrzeugpositionen auf den Fahrtkarten stammen aus den öffentlichen Daten der Verkehrsunternehmen, wo es sie gibt: OpenOV für niederländische Busse, Straßenbahnen und Metros, TEC für die Wallonie, BusOne für italienische Netze und transport.data.gouv.fr für einige französische. Sonst schätzt die Karte die Position aus den Fahrzeiten.</string>
 </resources>
