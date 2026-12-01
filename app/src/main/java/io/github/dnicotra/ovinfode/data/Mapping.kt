@@ -251,6 +251,7 @@ fun StopTimesResponse.toStopDepartures(language: String = defaultLanguage()): St
         departures = departures,
         alerts = alerts,
         nextPageCursor = nextPageCursor?.takeIf { it.isNotBlank() },
+        previousPageCursor = previousPageCursor?.takeIf { it.isNotBlank() },
     )
 }
 

@@ -36,11 +36,13 @@
     <string name="timetable_only_here">solo orario programmato, qui nessun dato in tempo reale</string>
     <string name="no_departures">Nessuna partenza nelle prossime ore.</string>
     <string name="load_more">Partenze successive</string>
+    <string name="earlier_departures">Partenze precedenti</string>
     <string name="filter_all">Tutti</string>
     <string name="view_time">Per orario</string>
     <string name="view_line">Per linea</string>
     <string name="now">ora</string>
     <string name="minutes_short">%1$d min</string>
+    <string name="minutes_ago">%1$d min fa</string>
     <string name="cancelled">Soppresso</string>
     <string name="platform_rail">Bin. %1$s</string>
     <string name="platform_other">Ferm. %1$s</string>

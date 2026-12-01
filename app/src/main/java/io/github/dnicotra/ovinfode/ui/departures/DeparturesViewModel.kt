@@ -8,12 +8,15 @@ import io.github.dnicotra.ovinfode.data.DepartureViewMode
 import io.github.dnicotra.ovinfode.data.model.Alert
 import io.github.dnicotra.ovinfode.data.model.Departure
 import io.github.dnicotra.ovinfode.data.model.ErrorKind
+import io.github.dnicotra.ovinfode.data.model.LatLon
 import io.github.dnicotra.ovinfode.data.model.NearbyStop
 import io.github.dnicotra.ovinfode.data.model.Stop
 import io.github.dnicotra.ovinfode.data.model.TransportMode
 import io.github.dnicotra.ovinfode.data.mergeSameTrains
 import io.github.dnicotra.ovinfode.data.safeCall
 import io.github.dnicotra.ovinfode.data.toErrorKind
+import io.github.dnicotra.ovinfode.util.JUST_LEFT_WINDOW
+import io.github.dnicotra.ovinfode.util.onBoard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +44,11 @@ data class DeparturesUiState(
     val alerts: List<Alert> = emptyList(),
     val nextPageCursor: String? = null,
     val loadingMore: Boolean = false,
+    /** The departures before the first one loaded; null at the start of the timetable. */
+    val previousPageCursor: String? = null,
+    val loadingEarlier: Boolean = false,
+    /** The user asked for earlier departures: show every departure loaded, not just those that left a moment ago. */
+    val showEarlier: Boolean = false,
     val filter: TransportMode? = null,
     val lastUpdated: Instant? = null,
     /** Other stops of the same place (see [io.github.dnicotra.ovinfode.data.TransitRepository.similarStops]). */
@@ -49,6 +57,9 @@ data class DeparturesUiState(
     val availableModes: List<TransportMode> get() = departures.map { it.line.mode }.distinct().sorted()
     val visibleDepartures: List<Departure>
         get() = if (filter == null) departures else departures.filter { it.line.mode == filter }
+
+    /** The rows of the board by time: what has not left, after what left a moment ago (see [onBoard]). */
+    fun boardDepartures(now: Instant): List<Departure> = visibleDepartures.onBoard(now, showEarlier)
 
     /** Say that times are from the timetable where the country has no real-time data at all (Luxembourg). */
     val timetableOnly: Boolean
@@ -61,6 +72,21 @@ data class DeparturesUiState(
  */
 internal fun Stop.withModesFrom(departures: List<Departure>): Stop =
     if (modes.isEmpty() && departures.isNotEmpty()) copy(modes = departures.map { it.line.mode }.toSortedSet()) else this
+
+private fun Departure.key() = Triple(tripId, line.name, scheduled)
+
+/**
+ * [fresh] departures from [from] on, after the [old] ones from before [from] that [fresh] lacks:
+ * a refresh keeps the earlier departures that the user loaded. Old ones in [fresh] take its newer times.
+ */
+internal fun withEarlierKept(old: List<Departure>, fresh: List<Departure>, from: Instant): List<Departure> {
+    val freshKeys = fresh.mapTo(HashSet()) { it.key() }
+    return old.filter { it.time.isBefore(from) && it.key() !in freshKeys } + fresh
+}
+
+/** [departures] once each, with trains that two feeds both list merged (a train can straddle two pages). */
+internal fun joinPages(departures: List<Departure>, at: LatLon): List<Departure> =
+    mergeSameTrains(departures.distinctBy { it.key() }, at)
 
 class DeparturesViewModel(
     private val container: AppContainer,
@@ -94,9 +120,11 @@ class DeparturesViewModel(
             val current = _state.value
             if (userInitiated && current.departures.isNotEmpty()) _state.update { it.copy(refreshing = true) }
             if (current.departures.isEmpty()) _state.update { it.copy(loading = true, error = null) }
+            // From a few minutes ago, so departures that just left stay on the board.
+            val from = Instant.now().minus(JUST_LEFT_WINDOW)
             // Keep the list about as long as it is, so "later departures" are not lost on refresh.
-            val count = maxOf(PAGE_SIZE, current.departures.size)
-            safeCall { repository.departures(current.stop, count) }
+            val count = maxOf(FIRST_PAGE_SIZE, current.departures.count { !it.time.isBefore(from) })
+            safeCall { repository.departures(current.stop, count, from = from) }
                 .onSuccess { result ->
                     _state.update {
                         it.copy(
@@ -105,9 +133,15 @@ class DeparturesViewModel(
                             refreshing = false,
                             error = null,
                             refreshFailed = false,
-                            departures = result.departures,
+                            departures = if (it.showEarlier) {
+                                joinPages(withEarlierKept(it.departures, result.departures, from), it.stop.location)
+                            } else {
+                                result.departures
+                            },
                             alerts = result.alerts,
                             nextPageCursor = result.nextPageCursor,
+                            // Earlier departures loaded by the user stay; their cursor points before them.
+                            previousPageCursor = if (it.showEarlier) it.previousPageCursor else result.previousPageCursor,
                             lastUpdated = Instant.now(),
                             filter = it.filter?.takeIf { f -> result.departures.any { d -> d.line.mode == f } },
                         )
@@ -135,16 +169,33 @@ class DeparturesViewModel(
                     _state.update {
                         it.copy(
                             loadingMore = false,
-                            // A train in two feeds can straddle the pages.
-                            departures = mergeSameTrains(
-                                (it.departures + result.departures).distinctBy { d -> Triple(d.tripId, d.line.name, d.scheduled) },
-                                it.stop.location,
-                            ),
+                            departures = joinPages(it.departures + result.departures, it.stop.location),
                             nextPageCursor = result.nextPageCursor,
                         )
                     }
                 }
                 .onFailure { _state.update { it.copy(loadingMore = false) } }
+        }
+    }
+
+    /** Shows every departure loaded, and the page of departures before them. */
+    fun loadEarlier() {
+        val cursor = _state.value.previousPageCursor ?: return
+        if (_state.value.loadingEarlier) return
+        viewModelScope.launch {
+            _state.update { it.copy(loadingEarlier = true, showEarlier = true) }
+            safeCall { repository.departures(_state.value.stop, PAGE_SIZE, cursor) }
+                .onSuccess { result ->
+                    _state.update {
+                        it.copy(
+                            loadingEarlier = false,
+                            departures = joinPages(result.departures + it.departures, it.stop.location),
+                            // An empty page: the timetable starts here.
+                            previousPageCursor = if (result.departures.isEmpty()) null else result.previousPageCursor,
+                        )
+                    }
+                }
+                .onFailure { _state.update { it.copy(loadingEarlier = false) } }
         }
     }
 
@@ -178,6 +229,8 @@ class DeparturesViewModel(
 
     private companion object {
         const val PAGE_SIZE = 30
+        /** The first page also holds the departures that just left. */
+        const val FIRST_PAGE_SIZE = PAGE_SIZE + 10
         const val AUTO_REFRESH_SECONDS = 30L
     }
 }

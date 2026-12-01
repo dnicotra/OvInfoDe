@@ -13,6 +13,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import java.time.Instant
 
 /** Repository tests against recorded responses (no network). */
 class TransitRepositoryTest {
@@ -33,6 +34,30 @@ class TransitRepositoryTest {
         assertEquals("30", request.url.queryParameter("radius"))
         assertEquals("30", request.url.queryParameter("n"))
         assertTrue(fake.requests.all { it.header("User-Agent") == "Abfahrten/test (+https://example.org)" })
+    }
+
+    @Test
+    fun `boards from a past time ask for it, bring the cursor to earlier ones and bypass the cache`() = runBlocking {
+        val earlierCursor = "EARLIER|1795673040" // as recorded
+        val fake = FakeTransitous(mapOf("/api/v6/stoptimes" to "stoptimes_berlin_alexanderplatz.json"))
+        val stop = Stop("de-DELFI_de:11000:900100003", "S+U Alexanderplatz Bhf (Berlin)", 52.52151, 13.411267)
+        val repository = TransitRepository(fake.api)
+
+        val fromNow = repository.departures(stop, count = 40)
+        val fiveMinutesAgo = repository.departures(stop, count = 40, from = Instant.parse("2026-11-26T05:55:00.750Z"))
+        val earlier = repository.departures(stop, count = 30, pageCursor = earlierCursor)
+
+        val (first, second, third) = fake.requestsTo("/api/v6/stoptimes")
+        assertEquals(null, first.url.queryParameter("time"))
+        assertEquals("the board from now is not reused", "2026-11-26T05:55:00Z", second.url.queryParameter("time"))
+        assertEquals(earlierCursor, third.url.queryParameter("pageCursor"))
+        assertEquals(earlierCursor, fromNow.previousPageCursor)
+        assertEquals(earlierCursor, fiveMinutesAgo.previousPageCursor)
+        assertEquals(earlier.departures.size, fiveMinutesAgo.departures.size)
+
+        // A board from now comes from the cache again, not one from a past time.
+        repository.departures(stop, count = 40)
+        assertEquals(3, fake.requestsTo("/api/v6/stoptimes").size)
     }
 
     @Test

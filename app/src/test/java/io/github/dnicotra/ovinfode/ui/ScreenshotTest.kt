@@ -93,6 +93,14 @@ class ScreenshotTest {
     @Test
     fun departuresDark() = capture("departures_dark", dark = true) { Board(koelnBoard(), DepartureViewMode.BY_TIME, koelnNow) }
 
+    /** A few minutes later: what just left stays greyed out, with earlier departures a tap away. */
+    @Test
+    fun departuresJustLeft() = capture("departures_just_left") {
+        val now = Instant.parse("2026-11-26T06:13:10Z")
+        val state = koelnBoard().copy(previousPageCursor = Fixtures.koeln.previousPageCursor, lastUpdated = now)
+        Board(state, DepartureViewMode.BY_TIME, now)
+    }
+
     @Test
     fun departuresFilteredWithAlert() = capture("departures_filtered_alert") {
         Board(

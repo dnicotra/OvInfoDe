@@ -11,6 +11,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
 import java.io.IOException
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -81,7 +83,8 @@ class TransitousApi(
     /**
      * Next departures of a stop. [center] is a fallback for when [stopId] no longer exists
      * (ids can change when the underlying timetable feeds are updated), which keeps saved
-     * favourites working.
+     * favourites working. [from]: the departures from this time on instead of from now; the
+     * timetable reaches back a week or two, real-time data only an hour or two.
      */
     suspend fun stopTimes(
         stopId: String,
@@ -89,6 +92,7 @@ class TransitousApi(
         count: Int,
         pageCursor: String? = null,
         language: String = defaultLanguage(),
+        from: Instant? = null,
     ): StopTimesResponse = get("api/v6/stoptimes") {
         addQueryParameter("stopId", stopId)
         if (center != null) {
@@ -98,6 +102,7 @@ class TransitousApi(
         addQueryParameter("n", count.toString())
         addQueryParameter("language", language)
         pageCursor?.let { addQueryParameter("pageCursor", it) }
+        from?.let { addQueryParameter("time", it.truncatedTo(ChronoUnit.SECONDS).toString()) }
     }
 
     /** A single trip with all its stops; [withShape]: also where it runs (a few kilobytes more). */

@@ -89,6 +89,30 @@ class LiveApiTest {
     }
 
     @Test
+    fun `boards reach back to departures that just left and pages before them, whose trips still open`() = runBlocking {
+        val stop = repository.searchStops("Köln Hbf", near = null).first()
+        val now = Instant.now()
+        val from = now.minus(Duration.ofMinutes(5))
+        val board = repository.departures(stop, count = 40, from = from)
+        val left = board.departures.filter { it.time.isBefore(now) }
+        println("${stop.name}: ${left.size} of ${board.departures.size} departures left in the last 5 min, ${left.count { it.isRealtime }} with real-time data")
+        assertTrue("departures that just left", left.isNotEmpty())
+        assertTrue("nothing from before the 5 min", board.departures.none { it.time.isBefore(from.minusSeconds(60)) })
+
+        val cursor = board.previousPageCursor
+        assertTrue("a cursor to earlier departures", cursor != null)
+        val earlier = repository.departures(stop, count = 30, pageCursor = cursor).departures
+        // Pages follow the actual times: a train 40 minutes late is on the board, not the page before it.
+        val firstOnBoard = board.departures.minOf { it.time }
+        println("  earlier page: ${earlier.size} departures, ${earlier.minOfOrNull { it.time }} – ${earlier.maxOfOrNull { it.time }}, board from $firstOnBoard")
+        assertTrue("an earlier page", earlier.isNotEmpty())
+        assertTrue("earlier page is before the board", earlier.all { !it.time.isAfter(firstOnBoard) })
+
+        val trip = repository.trip(earlier.first().tripId)
+        assertTrue("a trip that ran opens with its stops", trip.stops.size >= 2)
+    }
+
+    @Test
     fun `long-distance trip has its stops, times and the stop we came from`() = runBlocking {
         val stop = repository.searchStops("Frankfurt (Main) Hbf", near = null).first()
         val departure = repository.departures(stop, count = 40).departures

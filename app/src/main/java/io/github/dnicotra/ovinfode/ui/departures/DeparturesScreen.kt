@@ -2,6 +2,7 @@
 
 package io.github.dnicotra.ovinfode.ui.departures
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,6 +71,7 @@ import io.github.dnicotra.ovinfode.ui.components.labelRes
 import io.github.dnicotra.ovinfode.ui.components.rememberNow
 import io.github.dnicotra.ovinfode.ui.theme.LocalStatusColors
 import io.github.dnicotra.ovinfode.util.groupByLine
+import io.github.dnicotra.ovinfode.util.hasLeft
 import io.github.dnicotra.ovinfode.util.upcoming
 import java.time.Instant
 
@@ -103,6 +105,7 @@ fun DeparturesScreen(
         onFilter = viewModel::setFilter,
         onViewMode = viewModel::setViewMode,
         onLoadMore = viewModel::loadMore,
+        onLoadEarlier = viewModel::loadEarlier,
         onOpenTrip = onOpenTrip,
         onOpenStop = onOpenStop,
         onSwitchStop = onSwitchStop,
@@ -127,6 +130,7 @@ fun DeparturesContent(
     onOpenStop: (Stop) -> Unit = {},
     onSwitchStop: (Stop) -> Unit = onOpenStop,
     onOpenMap: (Stop) -> Unit = {},
+    onLoadEarlier: () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -167,7 +171,7 @@ fun DeparturesContent(
             when {
                 state.loading && state.departures.isEmpty() -> LoadingIndicator()
                 state.error != null && state.departures.isEmpty() -> ErrorMessage(state.error, onRetry = onRefresh)
-                else -> DepartureList(state, viewMode, now, onFilter, onViewMode, onLoadMore, onOpenTrip, onOpenStop, onSwitchStop)
+                else -> DepartureList(state, viewMode, now, onFilter, onViewMode, onLoadMore, onLoadEarlier, onOpenTrip, onOpenStop, onSwitchStop)
             }
         }
     }
@@ -181,11 +185,14 @@ private fun DepartureList(
     onFilter: (TransportMode?) -> Unit,
     onViewMode: (DepartureViewMode) -> Unit,
     onLoadMore: () -> Unit,
+    onLoadEarlier: () -> Unit,
     onOpenTrip: (Departure) -> Unit,
     onOpenStop: (Stop) -> Unit,
     onSwitchStop: (Stop) -> Unit,
 ) {
-    val departures = state.visibleDepartures.upcoming(now)
+    val byLine = viewMode == DepartureViewMode.BY_LINE
+    // Departures that have left are rows of their own; a line's row shows only what is still to come.
+    val departures = if (byLine) state.visibleDepartures.upcoming(now) else state.boardDepartures(now)
     // Big stations bundle several stops (e.g. the bus station next to the main station):
     // name the stop only where it differs from the one most departures use.
     val mainStopName = remember(state.departures) {
@@ -208,32 +215,43 @@ private fun DepartureList(
             item(key = "alerts") { AlertsCard(state.alerts, Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) }
         }
         item(key = "status") { StatusLine(state) }
-        if (departures.isEmpty()) {
-            item(key = "empty") { CenteredMessage(stringResource(R.string.no_departures), icon = Icons.Filled.DepartureBoard) }
-        } else if (viewMode == DepartureViewMode.BY_LINE) {
-            val groups = departures.groupByLine()
-            items(groups, key = { it.key }) { group ->
-                LineGroupRow(group, now, onClick = onOpenTrip, onOpenStop = onOpenStop)
-                HorizontalDivider(Modifier.padding(start = 92.dp))
+        val noneToCome = departures.none { !it.hasLeft(now) }
+        if (byLine) {
+            if (noneToCome) {
+                item(key = "empty") { CenteredMessage(stringResource(R.string.no_departures), icon = Icons.Filled.DepartureBoard) }
+            } else {
+                items(departures.groupByLine(), key = { it.key }) { group ->
+                    LineGroupRow(group, now, onClick = onOpenTrip, onOpenStop = onOpenStop)
+                    HorizontalDivider(Modifier.padding(start = 92.dp))
+                }
             }
         } else {
+            if (state.previousPageCursor != null) {
+                item(key = "earlier") { PageButton(R.string.earlier_departures, state.loadingEarlier, onLoadEarlier) }
+            }
             items(departures, key = { "${it.tripId}|${it.scheduled}|${it.stopId}" }) { departure ->
                 DepartureRow(departure, now, onClick = { onOpenTrip(departure) }, showStopName = departure.stopName != mainStopName, onOpenStop = onOpenStop)
                 HorizontalDivider(Modifier.padding(start = 92.dp))
             }
-            if (state.nextPageCursor != null) {
-                item(key = "more") {
-                    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                        if (state.loadingMore) {
-                            CircularProgressIndicator(Modifier.size(24.dp))
-                        } else {
-                            TextButton(onClick = onLoadMore) { Text(stringResource(R.string.load_more)) }
-                        }
-                    }
-                }
+            if (noneToCome) {
+                item(key = "empty") { CenteredMessage(stringResource(R.string.no_departures), icon = Icons.Filled.DepartureBoard) }
+            } else if (state.nextPageCursor != null) {
+                item(key = "more") { PageButton(R.string.load_more, state.loadingMore, onLoadMore) }
             }
         }
         item(key = "footer") { AttributionFooter() }
+    }
+}
+
+/** "Earlier departures" above the board, "Later departures" below it. */
+@Composable
+private fun PageButton(@StringRes label: Int, loading: Boolean, onClick: () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+        if (loading) {
+            CircularProgressIndicator(Modifier.size(24.dp))
+        } else {
+            TextButton(onClick = onClick) { Text(stringResource(label)) }
+        }
     }
 }
 

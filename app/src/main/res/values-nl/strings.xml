@@ -36,11 +36,13 @@
     <string name="timetable_only_here">alleen dienstregeling, hier geen actuele gegevens</string>
     <string name="no_departures">Geen vertrekken in de komende uren.</string>
     <string name="load_more">Latere vertrekken</string>
+    <string name="earlier_departures">Eerdere vertrekken</string>
     <string name="filter_all">Alle</string>
     <string name="view_time">Op vertrektijd</string>
     <string name="view_line">Per lijn</string>
     <string name="now">nu</string>
     <string name="minutes_short">%1$d min</string>
+    <string name="minutes_ago">%1$d min geleden</string>
     <string name="cancelled">Rijdt niet</string>
     <string name="platform_rail">Spoor %1$s</string>
     <string name="platform_other">Perron %1$s</string>
