@@ -19,6 +19,8 @@ import io.github.dnicotra.ovinfode.util.distanceMeters
 import io.github.dnicotra.ovinfode.util.placeKey
 import io.github.dnicotra.ovinfode.util.qualifyName
 import io.github.dnicotra.ovinfode.util.SIMILAR_STOP_METERS
+import io.github.dnicotra.ovinfode.util.shareStationWord
+import io.github.dnicotra.ovinfode.util.similarStopNames
 import io.github.dnicotra.ovinfode.util.similarStopsNearby
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -33,6 +35,8 @@ class TransitRepository(
     private val towns: TownResolver = TownResolver(api),
     /** The language the user reads (for tests; the app follows the device). */
     private val userLanguage: () -> String = TransitousApi::defaultLanguage,
+    /** Milliseconds, for how fresh a board is (for tests). */
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     /**
      * Where the departure boards were that listed a stop id: trips opened from a board are
@@ -101,28 +105,100 @@ class TransitRepository(
      */
     suspend fun nearbyStops(center: LatLon, limit: Int = 15): List<NearbyStop> {
         var radius = 500
-        var result: List<NearbyStop> = emptyList()
+        var found: List<Located> = emptyList()
         while (radius <= 4000) {
             val (min, max) = boundingBox(center, radius)
-            result = localStops(api.mapStops(min, max, language = languageAt(center), grouped = false))
-                .map { local -> local to local.distanceTo(center).toInt() }
-                .filter { (_, distance) -> distance <= radius }
-                // Stops of one name (both sides of a street; GVB's eight areas at Amsterdam Centraal, whose boards are
-                // one): keep one, the national one with the most platforms. A train station and the tram stop named
-                // like it (Rotterdam Centraal and RET's "Rotterdam, Rotterdam Centraal") have boards of their own.
-                .groupBy { (local, _) -> local.stop.name to local.hasTrains }
-                .map { (_, sameName) ->
-                    val kept = sameName.minWith(compareBy({ it.first.source != StopSource.NATIONAL }, { -it.first.points.size }, { it.second }))
-                    NearbyStop(kept.first.stop, sameName.minOf { it.second })
-                }
-                .sortedBy { it.distanceMeters }
-            if (result.size >= 5) break
+            found = localStops(api.mapStops(min, max, language = languageAt(center), grouped = false))
+                .map { local -> Located(local, local.distanceTo(center).toInt()) }
+                .filter { it.distance <= radius }
+                .let(::sameNameOnce)
+                .sortedBy { it.distance }
+            if (found.size >= 5) break
             radius *= 2
         }
-        return result.take(limit)
+        return withoutSharedBoards(found).take(limit).map { NearbyStop(it.local.stop, it.distance) }
     }
 
+    /** A stop to list and its distance. */
+    private class Located(val local: LocalStop, val distance: Int)
+
+    /**
+     * Stops of one name kept once (both sides of a street; GVB's eight areas at Amsterdam
+     * Centraal): the national one with the most platforms, at the distance of the closest.
+     * Stations named alike by different names stay apart for [withoutSharedBoards] to decide:
+     * Rotterdam Centraal's trains and RET's "Rotterdam, Rotterdam Centraal" have boards of their own.
+     */
+    private fun sameNameOnce(stops: List<Located>): List<Located> =
+        stops.groupBy { if (it.local.isStation) "${it.local.stop.name}|${it.local.rawName}" else it.local.stop.name }
+            .map { (_, same) ->
+                val kept = same.minWith(compareBy({ it.local.source != StopSource.NATIONAL }, { -it.local.points.size }, { it.distance }))
+                Located(kept.local, same.minOf { it.distance })
+            }
+
+    /** True when [a] and [b] may be one place, with one board: close together and named alike. */
+    private fun mayShareBoard(a: LocalStop, b: LocalStop): Boolean =
+        a.distanceTo(b) <= SHARED_BOARD_METERS &&
+            (a.stop.name == b.stop.name || similarStopNames(a.stop.name, b.stop.name) || shareStationWord(a.stop.name, b.stop.name))
+
+    /**
+     * [stops] without those whose departures are all on the board of another stop listed, like
+     * Aachen Hbf's bus station, whose board is the station's (see [boardCovers]). Only stops that
+     * may be one place are compared, the closest ones; the one kept is the national one with
+     * trains and the most platforms, at the distance of the closest. Stops whose boards cannot
+     * be loaded stay.
+     */
+    private suspend fun withoutSharedBoards(stops: List<Located>): List<Located> {
+        val checked = stops.take(MAX_SHARED_BOARD_CHECKS)
+        val candidates = checked.filter { a -> checked.any { b -> b !== a && mayShareBoard(a.local, b.local) } }
+        if (candidates.size < 2) return stops
+        val boards = boardsOf(candidates.map { it.local.stop })
+        val kept = mutableListOf<Located>()
+        val mergedInto = HashMap<Located, Located>()
+        candidates
+            .sortedWith(compareBy({ it.local.source != StopSource.NATIONAL }, { !it.local.hasTrains }, { -it.local.points.size }, { it.distance }))
+            .forEach { stop ->
+                val board = boards[stop.local.stop.id]
+                val keeper = board?.let { kept.firstOrNull { k -> mayShareBoard(k.local, stop.local) && boards[k.local.stop.id]?.let { boardCovers(it, board) } == true } }
+                if (keeper == null) kept += stop else mergedInto[stop] = keeper
+            }
+        if (mergedInto.isEmpty()) return stops
+        val closest = mergedInto.entries.groupBy({ it.value }, { it.key.distance })
+        return stops.filter { it !in mergedInto }
+            .map { stop -> closest[stop]?.let { Located(stop.local, minOf(stop.distance, it.min())) } ?: stop }
+            .sortedBy { it.distance }
+    }
+
+    /** The first departures of [stops] by stop id, loaded together; stops whose board cannot be loaded are missing. */
+    private suspend fun boardsOf(stops: List<Stop>): Map<String, List<Departure>> = coroutineScope {
+        stops.distinctBy { it.id }
+            .map { stop -> async { safeCall { departures(stop, SHARED_BOARD_DEPARTURES) }.getOrNull()?.let { stop.id to it.departures } } }
+            .awaitAll()
+            .filterNotNull()
+            .toMap()
+    }
+
+    /** Boards loaded in the last few seconds, by stop id, with the number of departures asked for. */
+    private class FreshBoard(val loaded: Long, val count: Int, val board: StopDepartures)
+
+    private val freshBoards = ConcurrentHashMap<String, FreshBoard>()
+
     suspend fun departures(stop: Stop, count: Int, pageCursor: String? = null): StopDepartures {
+        // Boards just loaded to compare stops are shown again as previews on the home screen.
+        if (pageCursor == null) {
+            freshBoards[stop.id]?.takeIf { clock() - it.loaded < FRESH_BOARD_MILLIS && it.count >= count }?.let { fresh ->
+                if (fresh.count == count) return fresh.board
+                return fresh.board.copy(departures = fresh.board.departures.take(count), nextPageCursor = null)
+            }
+        }
+        val board = loadDepartures(stop, count, pageCursor)
+        if (pageCursor == null) {
+            if (freshBoards.size > MAX_RECENT_BOARDS * 4) freshBoards.clear()
+            freshBoards[stop.id] = FreshBoard(clock(), count, board)
+        }
+        return board
+    }
+
+    private suspend fun loadDepartures(stop: Stop, count: Int, pageCursor: String?): StopDepartures {
         val language = languageAt(stop.location, stop.country())
         val result = api.stopTimes(stop.id, stop.location, count, pageCursor, language).toStopDepartures(userLanguage())
             .let { it.copy(departures = departuresOfStop(it.departures, stop)) }
@@ -155,10 +231,27 @@ class TransitRepository(
         val (min, max) = boundingBox(stop.location, SIMILAR_STOP_METERS)
         val candidates = localStops(api.mapStops(min, max, language = languageAt(stop.location, stop.country()), grouped = false))
             .map { it.stop }
-        val result = similarStopsNearby(stop, candidates)
+        val result = withoutBoardsOf(stop, similarStopsNearby(stop, candidates))
         if (similarStopsCache.size > MAX_BOARD_LOCATIONS) similarStopsCache.clear()
         similarStopsCache[stop.id] = result
         return result
+    }
+
+    /**
+     * [similar] without the stops whose departures are on [stop]'s board or on that of a stop
+     * listed before them: offering them would show the same board again (Aachen Hbf's bus station).
+     */
+    private suspend fun withoutBoardsOf(stop: Stop, similar: List<NearbyStop>): List<NearbyStop> {
+        if (similar.isEmpty()) return similar
+        val checked = similar.take(MAX_SHARED_BOARD_CHECKS)
+        val boards = boardsOf(listOf(stop) + checked.map { it.stop })
+        val shown = listOfNotNull(boards[stop.id]).toMutableList()
+        return similar.filter { other ->
+            val board = boards[other.stop.id] ?: return@filter true
+            if (shown.any { boardCovers(it, board) }) return@filter false
+            shown += board
+            true
+        }
     }
 
     /** A trip with all its stops; [contextStopId] is the stop the user came from. */
@@ -201,6 +294,14 @@ private const val MAX_BOARD_LOCATIONS = 2000
 private const val SAME_STOP_METERS = 300
 private const val MAX_RECENT_BOARDS = 8
 private const val MAP_DEPARTURES = 60
+
+/** Stops this close together and named alike may share their board; the closest ones are compared. */
+private const val SHARED_BOARD_METERS = 300
+private const val MAX_SHARED_BOARD_CHECKS = 8
+private const val SHARED_BOARD_DEPARTURES = 12
+
+/** A board loaded this recently is not asked for again (stops compared, then shown as previews). */
+private const val FRESH_BOARD_MILLIS = 15_000L
 
 /** Search results checked for a national version: the first ones, in at most a few areas. */
 private const val MAX_RESOLVED_RESULTS = 8
