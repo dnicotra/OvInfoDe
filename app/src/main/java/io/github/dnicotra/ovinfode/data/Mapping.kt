@@ -19,6 +19,7 @@ import io.github.dnicotra.ovinfode.data.model.TransportMode
 import io.github.dnicotra.ovinfode.data.model.Trip
 import io.github.dnicotra.ovinfode.data.model.TripStop
 import io.github.dnicotra.ovinfode.util.cleanAlertText
+import io.github.dnicotra.ovinfode.util.decodePolyline
 import io.github.dnicotra.ovinfode.util.distanceMeters
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -294,5 +295,6 @@ fun ItineraryDto.toTrip(tripId: String, language: String = defaultLanguage()): T
         alerts = transitLegs
             .flatMap { it.alerts.toAlerts(it.from.country(), language) + it.from.alerts.toAlerts(it.from.country(), language) }
             .distinctBy { it.header to it.description },
+        shape = transitLegs.flatMap { leg -> leg.legGeometry?.let { decodePolyline(it.points, it.precision) }.orEmpty() },
     )
 }

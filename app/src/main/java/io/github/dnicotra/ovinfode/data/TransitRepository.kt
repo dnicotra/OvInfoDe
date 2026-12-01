@@ -254,13 +254,16 @@ class TransitRepository(
         }
     }
 
-    /** A trip with all its stops; [contextStopId] is the stop the user came from. */
-    suspend fun trip(tripId: String, contextStopId: String? = null): Trip {
+    /**
+     * A trip with all its stops; [contextStopId] is the stop the user came from. [withShape]: also
+     * where the trip runs, for its map.
+     */
+    suspend fun trip(tripId: String, contextStopId: String? = null, withShape: Boolean = false): Trip {
         // The trip's feed decides; without a board to go by (e.g. after the app was restarted), the country's default.
         val board = contextStopId?.let { boardLocations[it] }
         val country = Countries.ofTrip(tripId) ?: board?.let { Countries.at(it) }
         val language = country?.requestLanguage(userLanguage(), board) ?: userLanguage()
-        val trip = api.trip(tripId, language).toTrip(tripId, userLanguage())
+        val trip = api.trip(tripId, language, withShape).toTrip(tripId, userLanguage())
         val context = contextStopId ?: trip.stops.firstOrNull()?.id
         val candidates = trip.stops.map { it.place }.filter { it.country().needsTown(it, context) }
         if (candidates.isEmpty()) return trip

@@ -116,4 +116,20 @@
     <string name="map_attribution">Kaart © OpenStreetMap-bijdragers</string>
     <string name="no_map_app">Geen app voor routes gevonden</string>
     <string name="map_other_stop">Ook hier: %1$s</string>
+    <string name="trip_map">Rit op de kaart</string>
+    <string name="trip_map_show_vehicle">Voertuig tonen</string>
+    <string name="trip_map_show_trip">Hele rit tonen</string>
+    <string name="trip_map_gps_seconds">GPS-positie, %1$d s geleden</string>
+    <string name="trip_map_gps_minutes">GPS-positie, %1$d min geleden</string>
+    <string name="trip_map_estimated_realtime">Geschatte positie, uit actuele gegevens</string>
+    <string name="trip_map_estimated_timetable">Geschatte positie, uit de dienstregeling</string>
+    <string name="trip_map_departs">Nog niet vertrokken, vertrekt om %1$s</string>
+    <string name="trip_map_no_gps_operator">De vervoerder publiceert geen voertuigposities</string>
+    <string name="trip_map_no_gps_now">Geen recente GPS-positie voor dit voertuig</string>
+    <string name="trip_map_next_stop">Volgende halte: %1$s</string>
+    <string name="trip_map_legend_gps">GPS</string>
+    <string name="trip_map_legend_realtime">Schatting uit actuele gegevens</string>
+    <string name="trip_map_legend_timetable">Schatting uit dienstregeling</string>
+    <string name="about_legend_gps">Blauw: GPS-positie van het voertuig op de ritkaart</string>
+    <string name="about_vehicles_text">Voertuigposities op de ritkaarten komen uit de openbare gegevens van de vervoerders, waar die er zijn: OpenOV voor Nederlandse bussen, trams en metro, TEC voor Wallonië, BusOne voor Italiaanse netten en transport.data.gouv.fr voor enkele Franse. Elders schat de kaart de positie uit de rijtijden.</string>
 </resources>

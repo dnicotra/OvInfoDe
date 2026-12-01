@@ -8,6 +8,7 @@ import io.github.dnicotra.ovinfode.data.TownResolver
 import io.github.dnicotra.ovinfode.data.TransitRepository
 import io.github.dnicotra.ovinfode.data.UserPrefs
 import io.github.dnicotra.ovinfode.data.api.TransitousApi
+import io.github.dnicotra.ovinfode.data.realtime.VehicleTracker
 import org.osmdroid.config.Configuration
 import java.io.File
 
@@ -35,6 +36,7 @@ class AppContainer(context: Context) {
     val userAgent = "${context.getString(R.string.app_name)}/${BuildConfig.VERSION_NAME} (Android; +${BuildConfig.PROJECT_URL})"
     val api = TransitousApi(userAgent = userAgent)
     val repository = TransitRepository(api, TownResolver(api, context.townStore))
+    val vehicles = VehicleTracker(userAgent)
     val prefs = UserPrefs(context.dataStore)
     val location = LocationProvider(context)
 }

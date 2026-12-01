@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import io.github.dnicotra.ovinfode.BuildConfig
 import io.github.dnicotra.ovinfode.R
 import io.github.dnicotra.ovinfode.ui.theme.LocalStatusColors
+import io.github.dnicotra.ovinfode.ui.theme.PositionColors
 
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
@@ -57,9 +58,11 @@ fun AboutScreen(onBack: () -> Unit) {
             Text(stringResource(R.string.about_legend_ontime), color = LocalStatusColors.current.onTime)
             Text(stringResource(R.string.about_legend_delayed), color = LocalStatusColors.current.delayed)
             Text(stringResource(R.string.about_legend_schedule))
+            Text(stringResource(R.string.about_legend_gps), color = PositionColors.gps)
 
             Section(stringResource(R.string.about_data_title))
             Text(stringResource(R.string.about_data_text))
+            Text(stringResource(R.string.about_vehicles_text))
             Link(stringResource(R.string.about_link_sources), "https://transitous.org/sources/")
             Link(stringResource(R.string.about_link_osm), "https://www.openstreetmap.org/copyright")
             Link(stringResource(R.string.about_link_donate), "https://transitous.org/donate/")

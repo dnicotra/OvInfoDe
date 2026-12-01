@@ -117,4 +117,20 @@
     <string name="map_attribution">Map © OpenStreetMap contributors</string>
     <string name="no_map_app">No app for directions found</string>
     <string name="map_other_stop">Also here: %1$s</string>
+    <string name="trip_map">Map of the trip</string>
+    <string name="trip_map_show_vehicle">Show the vehicle</string>
+    <string name="trip_map_show_trip">Show the whole trip</string>
+    <string name="trip_map_gps_seconds">GPS position, %1$d s ago</string>
+    <string name="trip_map_gps_minutes">GPS position, %1$d min ago</string>
+    <string name="trip_map_estimated_realtime">Estimated position, from real-time data</string>
+    <string name="trip_map_estimated_timetable">Estimated position, from the timetable</string>
+    <string name="trip_map_departs">Not departed yet, departs at %1$s</string>
+    <string name="trip_map_no_gps_operator">The operator publishes no vehicle positions</string>
+    <string name="trip_map_no_gps_now">No recent GPS position for this vehicle</string>
+    <string name="trip_map_next_stop">Next stop: %1$s</string>
+    <string name="trip_map_legend_gps">GPS</string>
+    <string name="trip_map_legend_realtime">Real-time estimate</string>
+    <string name="trip_map_legend_timetable">Timetable estimate</string>
+    <string name="about_legend_gps">Blue: the vehicle\'s GPS position on the trip map</string>
+    <string name="about_vehicles_text">Vehicle positions on trip maps come from the operators\' public feeds where there are any: OpenOV for Dutch buses, trams and metros, TEC for Wallonia, BusOne for Italian networks and transport.data.gouv.fr for some French ones. Elsewhere the map estimates where the vehicle is from its times.</string>
 </resources>

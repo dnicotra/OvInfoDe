@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,14 +76,14 @@ import java.time.Duration
 import java.time.Instant
 
 @Composable
-fun TripScreen(viewModel: TripViewModel, onBack: () -> Unit, onOpenStop: (Stop) -> Unit) {
+fun TripScreen(viewModel: TripViewModel, onBack: () -> Unit, onOpenStop: (Stop) -> Unit, onOpenMap: () -> Unit = {}) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val now by rememberNow()
     LifecycleResumeEffect(viewModel) {
         viewModel.onResume()
         onPauseOrDispose { viewModel.onPause() }
     }
-    TripContent(state, now, onBack = onBack, onRefresh = viewModel::refresh, onOpenStop = onOpenStop)
+    TripContent(state, now, onBack = onBack, onRefresh = viewModel::refresh, onOpenStop = onOpenStop, onOpenMap = onOpenMap)
 }
 
 /** Stateless trip view, also used by the screenshot tests. */
@@ -93,6 +94,7 @@ fun TripContent(
     onBack: () -> Unit,
     onRefresh: () -> Unit,
     onOpenStop: (Stop) -> Unit = {},
+    onOpenMap: () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
 ) {
     val trip = state.trip
@@ -109,6 +111,11 @@ fun TripContent(
                             Spacer(Modifier.width(12.dp))
                             Text(trip.headsign, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
+                    }
+                },
+                actions = {
+                    if (trip != null) {
+                        IconButton(onClick = onOpenMap) { Icon(Icons.Filled.Map, contentDescription = stringResource(R.string.trip_map)) }
                     }
                 },
             )

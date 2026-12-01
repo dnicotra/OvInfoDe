@@ -134,6 +134,8 @@ data class Trip(
     val cancelled: Boolean,
     val stops: List<TripStop>,
     val alerts: List<Alert>,
+    /** Where the trip runs, from the first stop to the last; empty when not asked for or not known. */
+    val shape: List<LatLon> = emptyList(),
 )
 
 enum class ErrorKind { NETWORK, SERVER, NOT_FOUND, UNKNOWN }

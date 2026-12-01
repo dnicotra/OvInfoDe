@@ -100,6 +100,15 @@ data class LegDto(
     val tripId: String? = null,
     val cancelled: Boolean? = null,
     val alerts: List<AlertDto>? = null,
+    /** Where the trip runs (with `detailedLegs`). */
+    val legGeometry: EncodedPolylineDto? = null,
+)
+
+/** A Google encoded polyline. */
+@Serializable
+data class EncodedPolylineDto(
+    val points: String = "",
+    val precision: Int = 6,
 )
 
 /** Result of `/api/v6/trip`. */

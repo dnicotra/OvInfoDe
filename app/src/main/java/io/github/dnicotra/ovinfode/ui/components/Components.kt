@@ -82,9 +82,12 @@ private fun defaultLineColor(mode: TransportMode): Color = when (mode) {
     TransportMode.OTHER -> Color(0xFF546E7A)
 }
 
+/** The colour of [line]'s badge: the feed's, else the one of its mode. */
+fun lineColor(line: Line): Color = line.color?.let { Color(it) } ?: defaultLineColor(line.mode)
+
 @Composable
 fun LineBadge(line: Line, modifier: Modifier = Modifier, compact: Boolean = false) {
-    val background = line.color?.let { Color(it) } ?: defaultLineColor(line.mode)
+    val background = lineColor(line)
     val text = line.textColor?.let { Color(it) }
         ?: if (background.luminance() > 0.5f) Color.Black else Color.White
     Box(

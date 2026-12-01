@@ -6,6 +6,7 @@ import io.github.dnicotra.ovinfode.data.api.ApiException
 import io.github.dnicotra.ovinfode.data.model.ErrorKind
 import io.github.dnicotra.ovinfode.data.model.LatLon
 import io.github.dnicotra.ovinfode.data.model.Stop
+import io.github.dnicotra.ovinfode.util.distanceMeters
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -186,5 +187,23 @@ class TransitRepositoryTest {
         assertEquals(ErrorKind.NETWORK, IOException("offline").toErrorKind())
         assertEquals(ErrorKind.NOT_FOUND, ApiException(404, null).toErrorKind())
         assertTrue(runBlocking { safeCall<Unit> { throw IOException("x") }.isFailure })
+    }
+
+    @Test
+    fun `a trip for its map comes with its shape`() = runBlocking {
+        val fake = FakeTransitous(mapOf("/api/v6/trip" to "trip_nl_bus_shape.json"))
+        val repository = TransitRepository(fake.api)
+
+        val plain = repository.trip("20261201_10:04_nl-OpenOV_403506069")
+        assertEquals("false", fake.requestsTo("/api/v6/trip").last().url.queryParameter("detailedLegs"))
+        val withShape = repository.trip("20261201_10:04_nl-OpenOV_403506069", withShape = true)
+        assertEquals("true", fake.requestsTo("/api/v6/trip").last().url.queryParameter("detailedLegs"))
+        assertEquals(plain.stops.size, withShape.stops.size)
+        assertTrue(withShape.shape.size > 100)
+        // The shape starts at the first stop and ends at the last.
+        val first = withShape.stops.first().let { LatLon(it.lat, it.lon) }
+        val last = withShape.stops.last().let { LatLon(it.lat, it.lon) }
+        assertTrue(distanceMeters(withShape.shape.first(), first) < 100)
+        assertTrue(distanceMeters(withShape.shape.last(), last) < 100)
     }
 }

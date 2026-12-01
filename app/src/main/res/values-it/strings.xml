@@ -116,4 +116,20 @@
     <string name="map_attribution">Mappa © contributori di OpenStreetMap</string>
     <string name="no_map_app">Nessuna app per i percorsi trovata</string>
     <string name="map_other_stop">Anche qui: %1$s</string>
+    <string name="trip_map">Corsa sulla mappa</string>
+    <string name="trip_map_show_vehicle">Mostra il veicolo</string>
+    <string name="trip_map_show_trip">Mostra tutta la corsa</string>
+    <string name="trip_map_gps_seconds">Posizione GPS, %1$d s fa</string>
+    <string name="trip_map_gps_minutes">Posizione GPS, %1$d min fa</string>
+    <string name="trip_map_estimated_realtime">Posizione stimata, dai dati in tempo reale</string>
+    <string name="trip_map_estimated_timetable">Posizione stimata, dall\'orario</string>
+    <string name="trip_map_departs">Non ancora partito, parte alle %1$s</string>
+    <string name="trip_map_no_gps_operator">L\'azienda non pubblica la posizione dei veicoli</string>
+    <string name="trip_map_no_gps_now">Nessuna posizione GPS recente per questo veicolo</string>
+    <string name="trip_map_next_stop">Prossima fermata: %1$s</string>
+    <string name="trip_map_legend_gps">GPS</string>
+    <string name="trip_map_legend_realtime">Stima in tempo reale</string>
+    <string name="trip_map_legend_timetable">Stima da orario</string>
+    <string name="about_legend_gps">Blu: posizione GPS del veicolo sulla mappa della corsa</string>
+    <string name="about_vehicles_text">Le posizioni dei veicoli sulle mappe delle corse vengono dai dati pubblici delle aziende, dove ci sono: OpenOV per autobus, tram e metro dei Paesi Bassi, TEC per la Vallonia, BusOne per reti italiane e transport.data.gouv.fr per alcune francesi. Altrove la mappa stima la posizione dagli orari.</string>
 </resources>

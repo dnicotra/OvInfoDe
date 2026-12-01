@@ -31,7 +31,9 @@ import io.github.dnicotra.ovinfode.data.toTrip
  * DELFI e.V., SNCB, De Lijn, TEC, FlixBus and European Sleeper. The stops around Aachen Hbf and
  * its board were recorded on 2026-12-01 around 07:15 local time (06:15 UTC), the boards of
  * Maastricht's station and bus station for 2026-11-30 09:30 (08:30 UTC); data from DELFI e.V.,
- * AVV, OpenOV, SNCB, TEC, Eurostar and European Sleeper.
+ * AVV, OpenOV, SNCB, TEC, Eurostar and European Sleeper. Bus 2 from Weert station to Laar with
+ * its shape (trip_nl_bus_shape) and the vehicle positions (vehicle_positions_*.pb) were recorded on
+ * 2026-12-01 around 10:10 local time; data from OpenOV (CC0) and GTT via BusOne.
  */
 object Fixtures {
     fun text(name: String): String = requireNotNull(Fixtures::class.java.getResource("/fixtures/$name")) { "missing fixture $name" }.readText()
@@ -64,7 +66,7 @@ object Fixtures {
     val stations = listOf(
         "mapstops_maastricht_ungrouped.json", "mapstops_amsterdam_centraal_ungrouped.json", "geocode_maastricht_station.json",
         "stoptimes_maastricht_bus_station.json", "mapstops_aachen_ungrouped.json", "stoptimes_aachen_hbf.json",
-        "stoptimes_maastricht_station.json", "stoptimes_maastricht_buses_morning.json",
+        "stoptimes_maastricht_station.json", "stoptimes_maastricht_buses_morning.json", "trip_nl_bus_shape.json",
     )
 
     /** Every recorded response except the reverse geocoding answers. */

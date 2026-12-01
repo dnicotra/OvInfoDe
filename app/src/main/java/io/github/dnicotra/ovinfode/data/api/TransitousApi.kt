@@ -100,11 +100,11 @@ class TransitousApi(
         pageCursor?.let { addQueryParameter("pageCursor", it) }
     }
 
-    /** A single trip with all its stops. */
-    suspend fun trip(tripId: String, language: String = defaultLanguage()): ItineraryDto =
+    /** A single trip with all its stops; [withShape]: also where it runs (a few kilobytes more). */
+    suspend fun trip(tripId: String, language: String = defaultLanguage(), withShape: Boolean = false): ItineraryDto =
         get("api/v6/trip") {
             addQueryParameter("tripId", tripId)
-            addQueryParameter("detailedLegs", "false")
+            addQueryParameter("detailedLegs", withShape.toString())
             addQueryParameter("language", language)
         }
 

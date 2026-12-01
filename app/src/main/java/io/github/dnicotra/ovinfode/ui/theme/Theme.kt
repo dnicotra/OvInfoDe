@@ -51,6 +51,18 @@ private val DarkStatus = StatusColors(onTime = Color(0xFF7DD98A), delayed = Colo
 
 val LocalStatusColors = staticCompositionLocalOf { LightStatus }
 
+/**
+ * The colours of a vehicle on the trip map by how its position is known (see
+ * [io.github.dnicotra.ovinfode.util.PositionSource]): blue measured by GPS, green estimated from
+ * real-time data (the green of real-time times everywhere), grey estimated from the timetable
+ * (neutral, like departures without real-time data). The map stays light, so one set for both themes.
+ */
+object PositionColors {
+    val gps = Color(0xFF1E6FD9)
+    val realtime = Color(0xFF1B7F2A)
+    val timetable = Color(0xFF7A7A7A)
+}
+
 @Composable
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),

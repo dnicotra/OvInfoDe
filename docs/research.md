@@ -214,3 +214,30 @@ So the app now asks for every stop and platform of every feed (`grouped=false`, 
 Stops with different boards stay apart: Rotterdam Centraal's trains and RET's "Rotterdam, Rotterdam Centraal", Maastricht's station and bus station, Paris Gare de Lyon's SNCF and Île-de-France stops. Where Transitous puts a station complex on one board (Amsterdam Centraal with GVB's trams, metros and buses, München Hbf), it is listed once.
 
 **Limits.** Amsterdam Centraal's IJ ferries have a board of their own, but GVB's stops are all called "Amsterdam, Centraal Station" and one ferry pier lies 51 m from the bus station, so they are folded into the station like the trams. Favourites saved before keep their old stop: a starred FlixBus stop that stood for Maastricht's bus station now shows only FlixBus, and "Also here" leads to the bus station. Countries without rules of their own (Switzerland, Austria) count every feed except those of the six countries and the operators as national.
+
+## 10. Vehicle positions
+
+*Added December 2026, for the trip map.*
+
+Transitous's API has no vehicle positions: its live map (`/api/v6/map/trips`) moves vehicles along their shapes from the (real-time) stop times. With `detailedLegs=true`, `/api/v6/trip` returns the trip's shape (`legGeometry`, a Google polyline with precision 6, 2–14 KB gzipped). Some SNCB trips only have straight lines from stop to stop.
+
+GPS positions come from the operators' public GTFS-Realtime feeds. Transitous's feed lists name the real-time sources it uses. Some are vehicle positions, and some operators publish them next to their trip updates. `tools/vehicle_feeds.py` collects the candidates and keeps those that answer without a key, hold vehicles with trip ids, are fresh, and are at most 600 KB. For a few vehicles of each, it also checks that Transitous's departure boards near them list their trips under the same ids. On 2026-12-01 that gave:
+
+| Feed | Vehicles | Size (gzip) | Median age |
+|---|---|---|---|
+| OpenOV (Dutch buses, trams and metros; no trains: none of 84 NS departures at three stations was in it) | 3,690 | 183 KB | 17 s |
+| TEC (Wallonia) | 874 | 167 KB | 12 s |
+| BusOne: GTT Turin, Cotral, Tuscany, Trentino, STA, Verona, Busitalia Veneto, ACTV buses, Bari, Parma, START Romagna, GrandaBus | 55–789 each | 2–41 KB | 4 s – 4 min |
+| Dieppe (transport.data.gouv.fr) | 8 | < 1 KB | 2.5 min |
+
+There are none for Germany (DELFI's real-time feed has no positions), Luxembourg, SNCB, STIB and De Lijn (its `vehicle-position` path answers 404), nor for most French networks, whose real-time feeds hold trip updates only. The trip ids are those of the timetables Transitous uses, so the app finds a vehicle by the part of the Transitous trip id after date, time and feed (`20261201_10:04_nl-OpenOV_403506069` → `403506069`, service day `20261201`).
+
+Live check on 2026-12-01 at 10:15: three running Dutch buses chosen at random were 0, 7 and 10 m from their trip's shape by GPS. Positions estimated from their real-time times were 140–350 m away.
+
+On the map the vehicle is shown:
+
+- **by GPS (blue)** when its operator sent a position less than 5 minutes old, with its age; BusOne's are often 3–4 minutes old;
+- **else estimated from real-time times (green)**: at a stop between arrival and departure, else between two stops in proportion to the time elapsed, along the shape; each stop is placed where the shape passes closest, never before the previous stop, so lines that loop or turn back keep their stops in order;
+- **else estimated from the timetable (grey)**, the same way with the planned times.
+
+The colours follow the app's: green for real-time data, neutral for timetable only; blue is new, for measured positions. The GPS feed is loaded only while a trip map is open and the trip may be running (15 minutes before its first departure until 15 minutes after its last arrival). It is loaded at most every 20 s, conditionally (ETag), because one feed holds a whole network.
