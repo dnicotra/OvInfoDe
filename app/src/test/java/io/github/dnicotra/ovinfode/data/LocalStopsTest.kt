@@ -177,6 +177,22 @@ class LocalStopsTest {
         assertTrue(unknown.any { it.line.mode.isRail })
     }
 
+    /** Recorded on 2026-12-04: the API put Andorra Bus's stops "Aina - 117" and "Aina - 118", 870 km away, on this board. */
+    @Test
+    fun `a board leaves out stops far from its own that the API grouped with it`() = runBlocking {
+        val (_, repository) = repository("/api/v6/stoptimes" to "stoptimes_eppelheim_jakobsgasse.json")
+        val jakobsgasse = Stop("de-DELFI_de:08226:695:0:RiW", "Eppelheim, Jakobsgasse", 49.401012, 8.632936)
+        val recorded = Fixtures.stopTimes("stoptimes_eppelheim_jakobsgasse.json").departures
+        assertTrue(recorded.any { it.stopId.orEmpty().startsWith("ad-Andorra-Bus") })
+
+        val departures = repository.departures(jakobsgasse, count = 40).departures
+
+        assertTrue(departures.none { it.stopId.orEmpty().startsWith("ad-Andorra-Bus") })
+        assertTrue(departures.all { distanceMeters(jakobsgasse.location, it.stopLocation ?: jakobsgasse.location) < MAX_PLACE_METERS })
+        // The stop's own tram 22 and buses 713 and 732 all stay.
+        assertEquals(recorded.count { it.stopId == jakobsgasse.id }, departures.count { it.stopId == jakobsgasse.id })
+    }
+
     @Test
     fun `stops with boards of their own stay apart`() = runBlocking {
         val boards = mapOf(
