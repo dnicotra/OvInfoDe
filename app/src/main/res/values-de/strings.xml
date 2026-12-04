@@ -118,6 +118,9 @@
     <string name="map_attribution">Karte © OpenStreetMap-Mitwirkende</string>
     <string name="no_map_app">Keine App für Routen gefunden</string>
     <string name="map_other_stop">Auch hier: %1$s</string>
+    <string name="map_show_you">Meinen Standort zeigen</string>
+    <string name="map_finding_you">Dein Standort wird ermittelt …</string>
+    <string name="map_legend_you">Du</string>
     <string name="trip_map">Fahrt auf der Karte</string>
     <string name="trip_map_show_vehicle">Fahrzeug zeigen</string>
     <string name="trip_map_show_trip">Ganze Fahrt zeigen</string>

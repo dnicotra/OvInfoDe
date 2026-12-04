@@ -119,6 +119,9 @@
     <string name="map_attribution">Carte © les contributeurs d’OpenStreetMap</string>
     <string name="no_map_app">Aucune application d’itinéraire trouvée</string>
     <string name="map_other_stop">Aussi ici : %1$s</string>
+    <string name="map_show_you">Afficher ma position</string>
+    <string name="map_finding_you">Recherche de votre position…</string>
+    <string name="map_legend_you">Vous</string>
     <string name="trip_map">Trajet sur la carte</string>
     <string name="trip_map_show_vehicle">Afficher le véhicule</string>
     <string name="trip_map_show_trip">Afficher tout le trajet</string>

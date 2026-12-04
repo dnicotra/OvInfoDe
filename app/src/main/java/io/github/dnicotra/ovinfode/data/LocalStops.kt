@@ -39,6 +39,14 @@ internal const val SAME_NAME_METERS = 400
  */
 internal const val OWN_STOP_METERS = 60
 
+/**
+ * Stops farther than this from the stop whose board lists them are not part of its place. Those
+ * that are lie up to 400 m away (Brussels De Brouckère, Munich Hbf's north side); the API's
+ * grouping of stops can be wrong, though: it put two stops in Andorra, 870 km away, on the board
+ * of Eppelheim, Jakobsgasse (December 2026).
+ */
+internal const val MAX_PLACE_METERS = 2_000
+
 /** How far from a search result its national version can lie (the API may show a station by a member 150 m away). */
 internal const val RESOLVE_METERS = 300
 
@@ -178,6 +186,7 @@ private val busModes = setOf(TransportMode.BUS, TransportMode.COACH, TransportMo
  * nearby stops it considers the same place with it: for operators' coach stops that can be the
  * other side of the station, and a bus station named like its station gets the trains. So,
  * of the departures farther than [OWN_STOP_METERS] from [stop]:
+ * - those farther than [MAX_PLACE_METERS] are left out: the API grouped them with [stop] by mistake;
  * - coaches of an operator (see [StopSource.OPERATOR]) are left out (they are on the board of
  *   their own stop), and on an operator's stop, everything else is;
  * - on a stop that serves only buses (Aachen Hbf's bus station), everything but buses is.
@@ -188,7 +197,9 @@ fun departuresOfStop(board: List<Departure>, stop: Stop): List<Departure> {
     val busStop = stop.modes.isNotEmpty() && stop.modes.all { it in busModes }
     return board.filter { departure ->
         val at = departure.stopLocation ?: return@filter true
-        if (distanceMeters(stop.location, at) <= OWN_STOP_METERS) return@filter true
+        val distance = distanceMeters(stop.location, at)
+        if (distance <= OWN_STOP_METERS) return@filter true
+        if (distance > MAX_PLACE_METERS) return@filter false
         if (busStop && departure.line.mode !in busModes) return@filter false
         val fromOperator = Countries.source(departure.stopId, at.lat, at.lon) == StopSource.OPERATOR
         if (operatorStop) fromOperator else !(fromOperator && departure.line.mode in coachModes)
