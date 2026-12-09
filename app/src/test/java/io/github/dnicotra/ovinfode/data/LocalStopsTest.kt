@@ -193,6 +193,35 @@ class LocalStopsTest {
         assertEquals(recorded.count { it.stopId == jakobsgasse.id }, departures.count { it.stopId == jakobsgasse.id })
     }
 
+    /** Recorded on 2026-12-09: the API put all of Heidelberg Hbf, 330–500 m away, and Bahnstadt, Hauptbahnhof Süd on this board. */
+    @Test
+    fun `a board leaves out other stops of the stop register that the API grouped with it`() = runBlocking {
+        val (_, repository) = repository("/api/v6/stoptimes" to "stoptimes_heidelberg_betriebshof.json")
+        val betriebshof = Stop(
+            "de-DELFI_de:08221:1144:2:RiN/O", "Heidelberg, Betriebshof", 49.40787, 8.676405,
+            modes = sortedSetOf(TransportMode.TRAM, TransportMode.BUS),
+        )
+        val recorded = Fixtures.stopTimes("stoptimes_heidelberg_betriebshof.json").departures
+        assertTrue(recorded.any { it.line.mode.isRail })
+
+        val departures = repository.departures(betriebshof, count = 60).departures
+
+        assertTrue(departures.joinToString { "${it.line.name} ${it.line.mode}" }, departures.none { it.line.mode.isRail })
+        assertEquals(setOf("Heidelberg, Betriebshof"), departures.map { it.stopName }.toSet())
+        // Every platform of Betriebshof stays, the bus stop 120 m away too.
+        assertEquals(recorded.count { registerPlace(it.stopId) == "de:08221:1144" }, departures.size)
+        assertTrue("each trip once", departures.groupBy { it.tripId }.values.all { it.size == 1 })
+    }
+
+    @Test
+    fun `stops of the stop register named like the board's stop are part of it`() {
+        assertTrue(sameStationNames("Aachen Hbf", "Aachen, Hauptbahnhof (Bus)"))
+        assertTrue(sameStationNames("Köln Hbf", "Köln Breslauer Platz/Hbf"))
+        assertTrue(sameStationNames("Heidelberg Hbf", "Bahnstadt, Hauptbahnhof Süd"))
+        assertFalse(sameStationNames("Heidelberg, Betriebshof", "Heidelberg, Hauptbahnhof"))
+        assertFalse(sameStationNames("Eppelheim, Jakobsgasse", "Eppelheim, Hildastraße"))
+    }
+
     @Test
     fun `stops with boards of their own stay apart`() = runBlocking {
         val boards = mapOf(

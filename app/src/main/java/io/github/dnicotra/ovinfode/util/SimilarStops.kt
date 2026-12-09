@@ -23,8 +23,11 @@ private val fillerWords = setOf(
 
 /** Words that a stop shares with every station: alone they make no two names similar. */
 private val stationWords = setOf(
-    "gare", "station", "stazione", "bahnhof", "bf", "hbf", "hauptbahnhof", "centraal", "centrale", "central", "zob",
+    "gare", "station", "stazione", "bahnhof", "bf", "bhf", "hbf", "hauptbahnhof", "centraal", "centrale", "central", "zob",
 )
+
+/** Abbreviations of station words, by the word they stand for. */
+private val stationAbbreviations = mapOf("hbf" to "hauptbahnhof", "bf" to "bahnhof", "bhf" to "bahnhof")
 
 private val wordPattern = Regex("""[\p{L}\d]+""")
 
@@ -51,11 +54,15 @@ fun similarStopNames(a: String, b: String): Boolean {
 }
 
 /**
- * True when [a] and [b] both name a station by the same word ("München Hbf" and "Hbf Süd",
- * "Aachen Hbf" and "Aachen Hbf (Bus)"): close together, parts of one station, maybe.
+ * True when [a] and [b] both name a station by the same word, written out or not ("München Hbf"
+ * and "Hbf Süd", "Aachen Hbf" and "Aachen, Hauptbahnhof (Bus)"): close together, parts of one
+ * station, maybe.
  */
 fun shareStationWord(a: String, b: String): Boolean =
-    (significantWords(a) intersect significantWords(b)).any { it in stationWords }
+    (stationWordsOf(a) intersect stationWordsOf(b)).isNotEmpty()
+
+private fun stationWordsOf(name: String): Set<String> =
+    significantWords(name).filter { it in stationWords }.mapTo(HashSet()) { stationAbbreviations[it] ?: it }
 
 /**
  * The stops among [candidates] that belong to the same place as [stop]: close by, with a similar
