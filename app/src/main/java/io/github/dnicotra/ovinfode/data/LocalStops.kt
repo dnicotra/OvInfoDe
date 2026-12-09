@@ -8,6 +8,7 @@ import io.github.dnicotra.ovinfode.data.model.LatLon
 import io.github.dnicotra.ovinfode.data.model.Stop
 import io.github.dnicotra.ovinfode.data.model.TransportMode
 import io.github.dnicotra.ovinfode.util.distanceMeters
+import io.github.dnicotra.ovinfode.util.shareStationWord
 import io.github.dnicotra.ovinfode.util.significantWords
 import io.github.dnicotra.ovinfode.util.similarStopNames
 
@@ -187,6 +188,10 @@ private val busModes = setOf(TransportMode.BUS, TransportMode.COACH, TransportMo
  * other side of the station, and a bus station named like its station gets the trains. So,
  * of the departures farther than [OWN_STOP_METERS] from [stop]:
  * - those farther than [MAX_PLACE_METERS] are left out: the API grouped them with [stop] by mistake;
+ * - those of another place of the German stop register are left out unless named like [stop]
+ *   (see [sameStationNames]): the API can group a whole neighbourhood, and put Heidelberg Hbf's
+ *   trains, trams and buses, 330–500 m away, on the board of the tram stop Heidelberg, Betriebshof
+ *   (December 2026); the bus station of Aachen Hbf, a place of its own, stays on the station's board;
  * - coaches of an operator (see [StopSource.OPERATOR]) are left out (they are on the board of
  *   their own stop), and on an operator's stop, everything else is;
  * - on a stop that serves only buses (Aachen Hbf's bus station), everything but buses is.
@@ -195,16 +200,28 @@ private val busModes = setOf(TransportMode.BUS, TransportMode.COACH, TransportMo
 fun departuresOfStop(board: List<Departure>, stop: Stop): List<Departure> {
     val operatorStop = Countries.source(stop) == StopSource.OPERATOR
     val busStop = stop.modes.isNotEmpty() && stop.modes.all { it in busModes }
+    val ownPlace = registerPlace(stop.id)
     return board.filter { departure ->
         val at = departure.stopLocation ?: return@filter true
         val distance = distanceMeters(stop.location, at)
         if (distance <= OWN_STOP_METERS) return@filter true
         if (distance > MAX_PLACE_METERS) return@filter false
+        if (ownPlace != null) {
+            val place = registerPlace(departure.stopId)
+            if (place != null && place != ownPlace && !sameStationNames(stop.name, departure.stopName)) return@filter false
+        }
         if (busStop && departure.line.mode !in busModes) return@filter false
         val fromOperator = Countries.source(departure.stopId, at.lat, at.lon) == StopSource.OPERATOR
         if (operatorStop) fromOperator else !(fromOperator && departure.line.mode in coachModes)
     }
 }
+
+/**
+ * True when [a] and [b] may name one station: the same name, similar names ("Köln Hbf" and "Köln
+ * Breslauer Platz/Hbf") or the same station word ("Aachen Hbf" and "Aachen, Hauptbahnhof (Bus)").
+ */
+internal fun sameStationNames(a: String, b: String): Boolean =
+    a == b || similarStopNames(a, b) || shareStationWord(a, b)
 
 /** Departures on boards compared to tell whether stops share their board (see [boardCovers]). */
 internal const val MIN_COMPARED_DEPARTURES = 3
